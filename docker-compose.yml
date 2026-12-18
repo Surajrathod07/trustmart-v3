@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: trustmart-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: trustmart
+      POSTGRES_USER: trustmart_user
+      POSTGRES_PASSWORD: trustmart_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - trustmart_pg_data:/var/lib/postgresql/data
+
+volumes:
+  trustmart_pg_data:

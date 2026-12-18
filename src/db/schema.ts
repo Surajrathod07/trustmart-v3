@@ -1,0 +1,558 @@
+import {
+  pgTable,
+  pgEnum,
+  uuid,
+  text,
+  integer,
+  timestamp,
+  varchar,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import { relations } from 'drizzle-orm';
+
+export const userRoleEnum = pgEnum('user_role', ['COMPANY', 'CUSTOMER']);
+export const unitStatusEnum = pgEnum('unit_status', [
+  'AVAILABLE',
+  'ASSIGNED',
+  'VERIFIED',
+  'REVOKED',
+]);
+export const orderStatusEnum = pgEnum('order_status', [
+  'PLACED',
+  'PROCESSING',
+  'SHIPPED',
+  'DELIVERED',
+  'VERIFIED',
+]);
+export const itemVerificationStatusEnum = pgEnum('item_verification_status', [
+  'PENDING',
+  'VERIFIED',
+  'FAILED',
+]);
+export const verificationResultEnum = pgEnum('verification_result', [
+  'SUCCESS',
+  'FAILED',
+  'ALREADY_VERIFIED',
+]);
+
+export const pufEnrollmentStatusEnum = pgEnum('puf_enrollment_status', [
+  'PENDING',
+  'ENROLLED',
+  'REVOKED',
+]);
+
+export const pufPoseIdEnum = pgEnum('puf_pose_id', [
+  'POSE_A_NORMAL',
+  'POSE_B_LEFT_30',
+  'POSE_C_RIGHT_30',
+  'POSE_D_FWD_30',
+  'POSE_E_BACK_30',
+]);
+
+export const pufVerificationOutcomeEnum = pgEnum('puf_verification_outcome', [
+  'DUAL_LAYER_VERIFICATION_PASSED',
+  'DIGITAL_ONLY_VERIFIED',
+  'PHYSICAL_SEAL_MISMATCH',
+  'CAPTURE_QUALITY_INSUFFICIENT',
+  'POSE_ALIGNMENT_FAILED',
+  'CHALLENGE_EXPIRED',
+  'REPLAY_SUSPECTED',
+  'SEAL_NOT_ENROLLED',
+  'MATCH_UNCALIBRATED',
+  'VERIFICATION_UNAVAILABLE',
+  'DIGITAL_IDENTITY_FAILED',
+]);
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull(),
+    passwordHash: text('password_hash'),
+    firebaseUid: text('firebase_uid'),
+    role: userRoleEnum('role').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('users_email_unique').on(table.email),
+    uniqueIndex('users_firebase_uid_unique').on(table.firebaseUid),
+  ]
+);
+
+export const companyProfiles = pgTable(
+  'company_profiles',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    companyName: text('company_name').notNull(),
+    companyDescription: text('company_description').default('').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('company_profiles_user_id_unique').on(table.userId)]
+);
+
+export const productListings = pgTable(
+  'product_listings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    brand: text('brand').notNull(),
+    category: text('category').notNull(),
+    description: text('description').notNull(),
+    modelNumber: text('model_number').default('').notNull(),
+    manufacturingDetails: text('manufacturing_details').default('').notNull(),
+    price: integer('price').notNull(),
+    imageUrl: text('image_url').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('product_listings_company_idx').on(table.companyId),
+    index('product_listings_category_idx').on(table.category),
+  ]
+);
+
+export const productUnits = pgTable(
+  'product_units',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    unitCode: varchar('unit_code', { length: 32 }).notNull(),
+    productListingId: uuid('product_listing_id')
+      .notNull()
+      .references(() => productListings.id, { onDelete: 'cascade' }),
+    serialNumber: text('serial_number').notNull(),
+    batchNumber: text('batch_number').notNull(),
+    manufacturingDate: text('manufacturing_date').notNull(),
+    verificationHash: varchar('verification_hash', { length: 64 }).notNull(),
+    encryptedToken: text('encrypted_token').notNull(),
+    encryptionIV: text('encryption_iv').notNull(),
+    encryptionAuthTag: text('encryption_auth_tag').notNull(),
+    status: unitStatusEnum('status').default('AVAILABLE').notNull(),
+    hasPufSeal: integer('has_puf_seal').default(0).notNull(),
+    pufSealId: uuid('puf_seal_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('product_units_unit_code_unique').on(table.unitCode),
+    uniqueIndex('product_units_serial_number_unique').on(table.serialNumber),
+    uniqueIndex('product_units_verification_hash_unique').on(table.verificationHash),
+    index('product_units_listing_status_idx').on(table.productListingId, table.status),
+  ]
+);
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderNumber: varchar('order_number', { length: 32 }).notNull(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: orderStatusEnum('status').default('PLACED').notNull(),
+    totalAmount: integer('total_amount').notNull(),
+    shippedAt: timestamp('shipped_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('orders_order_number_unique').on(table.orderNumber),
+    index('orders_customer_idx').on(table.customerId),
+    index('orders_status_idx').on(table.status),
+  ]
+);
+
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    productUnitId: uuid('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id, { onDelete: 'restrict' }),
+    expectedVerificationHash: varchar('expected_verification_hash', { length: 64 }).notNull(),
+    unitPrice: integer('unit_price').notNull(),
+    verificationStatus: itemVerificationStatusEnum('verification_status')
+      .default('PENDING')
+      .notNull(),
+    pufSealId: uuid('puf_seal_id'),
+    pufTemplateVersion: varchar('puf_template_version', { length: 24 }),
+    pufTemplateCommitment: varchar('puf_template_commitment', { length: 64 }),
+    dualLayerStatus: varchar('dual_layer_status', { length: 48 }).default('PENDING').notNull(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('order_items_product_unit_unique').on(table.productUnitId),
+    index('order_items_order_idx').on(table.orderId),
+  ]
+);
+
+export const verificationLogs = pgTable(
+  'verification_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderItemId: uuid('order_item_id')
+      .notNull()
+      .references(() => orderItems.id, { onDelete: 'cascade' }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    scannedProductUnitId: uuid('scanned_product_unit_id').references(
+      () => productUnits.id,
+      { onDelete: 'set null' }
+    ),
+    result: verificationResultEnum('result').notNull(),
+    reason: text('reason').notNull(),
+    verificationReference: varchar('verification_reference', { length: 48 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('verification_logs_ref_unique').on(table.verificationReference),
+    index('verification_logs_order_item_idx').on(table.orderItemId),
+    index('verification_logs_customer_idx').on(table.customerId),
+  ]
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('sessions_token_hash_unique').on(table.tokenHash),
+    index('sessions_user_idx').on(table.userId),
+  ]
+);
+
+export const pufSeals = pgTable(
+  'puf_seals',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sealCode: varchar('seal_code', { length: 48 }).notNull(),
+    manufacturerId: uuid('manufacturer_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    productUnitId: uuid('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id, { onDelete: 'cascade' }),
+    enrollmentStatus: pufEnrollmentStatusEnum('enrollment_status').default('PENDING').notNull(),
+    enrollmentMode: varchar('enrollment_mode', { length: 32 }).default('LIVE_CAMERA').notNull(),
+    templateVersion: varchar('template_version', { length: 24 }).default('v1.0').notNull(),
+    algorithmVersion: varchar('algorithm_version', { length: 32 })
+      .default('TRUSTMART-CV-ORB-LBP-v3')
+      .notNull(),
+    templateCommitment: varchar('template_commitment', { length: 64 }).notNull(),
+    calibrationStatus: varchar('calibration_status', { length: 32 })
+      .default('EXPERIMENTAL_CALIBRATED')
+      .notNull(),
+    sealDescription: text('seal_description').default('').notNull(),
+    referenceImageCount: integer('reference_image_count').default(10).notNull(),
+    enrolledAt: timestamp('enrolled_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('puf_seals_code_unique').on(table.sealCode),
+    uniqueIndex('puf_seals_unit_unique').on(table.productUnitId),
+    index('puf_seals_mfg_idx').on(table.manufacturerId),
+  ]
+);
+
+export const pufPoseTemplates = pgTable(
+  'puf_pose_templates',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sealId: uuid('seal_id')
+      .notNull()
+      .references(() => pufSeals.id, { onDelete: 'cascade' }),
+    poseId: pufPoseIdEnum('pose_id').notNull(),
+    sampleIndex: integer('sample_index').default(1).notNull(),
+    targetAnglePitch: integer('target_angle_pitch').notNull(),
+    targetAngleYaw: integer('target_angle_yaw').notNull(),
+    estimatedOrientation: text('estimated_orientation').notNull(),
+    featureDescriptors: text('feature_descriptors').notNull(),
+    referenceStatistics: text('reference_statistics').notNull(),
+    qualityMetrics: text('quality_metrics').notNull(),
+    qualityScore: integer('quality_score').default(0).notNull(),
+    imageSha256: varchar('image_sha256', { length: 64 }).default('').notNull(),
+    cropPreviewDataUrl: text('crop_preview_data_url'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('puf_pose_templates_seal_pose_sample_unique').on(
+      table.sealId,
+      table.poseId,
+      table.sampleIndex
+    ),
+    index('puf_pose_templates_seal_idx').on(table.sealId),
+  ]
+);
+
+export const pufVerificationSessions = pgTable(
+  'puf_verification_sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sessionToken: varchar('session_token', { length: 64 }).notNull(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    orderItemId: uuid('order_item_id')
+      .notNull()
+      .references(() => orderItems.id, { onDelete: 'cascade' }),
+    productUnitId: uuid('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id, { onDelete: 'cascade' }),
+    pufSealId: uuid('puf_seal_id').references(() => pufSeals.id, { onDelete: 'set null' }),
+    challengeNonce: varchar('challenge_nonce', { length: 64 }).notNull(),
+    requestedPoses: text('requested_poses').notNull(),
+    submittedImageHashes: text('submitted_image_hashes').default('[]').notNull(),
+    consumed: integer('consumed').default(0).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('puf_ver_sess_token_unique').on(table.sessionToken),
+    index('puf_ver_sess_item_idx').on(table.orderItemId),
+    index('puf_ver_sess_cust_idx').on(table.customerId),
+  ]
+);
+
+export const pufVerificationResults = pgTable(
+  'puf_verification_results',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sessionId: uuid('session_id').references(() => pufVerificationSessions.id, {
+      onDelete: 'set null',
+    }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    orderItemId: uuid('order_item_id')
+      .notNull()
+      .references(() => orderItems.id, { onDelete: 'cascade' }),
+    pufSealId: uuid('puf_seal_id').references(() => pufSeals.id, { onDelete: 'set null' }),
+    digitalVerificationStatus: varchar('digital_verification_status', { length: 32 }).notNull(),
+    physicalVerificationStatus: varchar('physical_verification_status', { length: 32 }).notNull(),
+    overallDualStatus: pufVerificationOutcomeEnum('overall_dual_status').notNull(),
+    overallScore: integer('overall_score').notNull(),
+    perPoseScores: text('per_pose_scores').notNull(),
+    geometryStatus: varchar('geometry_status', { length: 32 }).notNull(),
+    imageQualityStatus: varchar('image_quality_status', { length: 32 }).notNull(),
+    algorithmVersion: varchar('algorithm_version', { length: 32 }).notNull(),
+    decisionReason: text('decision_reason').notNull(),
+    verificationReference: varchar('verification_reference', { length: 48 }).notNull(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('puf_ver_results_ref_unique').on(table.verificationReference),
+    index('puf_ver_results_item_idx').on(table.orderItemId),
+    index('puf_ver_results_seal_idx').on(table.pufSealId),
+    index('puf_ver_results_cust_idx').on(table.customerId),
+  ]
+);
+
+export const pufCalibrationSettings = pgTable(
+  'puf_calibration_settings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    calibrationName: varchar('calibration_name', { length: 64 })
+      .default('Default Prototype Calibration')
+      .notNull(),
+    weightGeometric: integer('weight_geometric').default(40).notNull(),
+    weightTexture: integer('weight_texture').default(25).notNull(),
+    weightStructural: integer('weight_structural').default(20).notNull(),
+    weightReflectance: integer('weight_reflectance').default(15).notNull(),
+    passThreshold: integer('pass_threshold').default(680).notNull(),
+    inconclusiveThreshold: integer('inconclusive_threshold').default(520).notNull(),
+    minSharpnessScore: integer('min_sharpness_score').default(60).notNull(),
+    maxGlareRatio: integer('max_glare_ratio').default(18).notNull(),
+    isDefault: integer('is_default').default(1).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('puf_calib_company_idx').on(table.companyId)]
+);
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  companyProfile: one(companyProfiles, {
+    fields: [users.id],
+    references: [companyProfiles.userId],
+  }),
+  orders: many(orders),
+  sessions: many(sessions),
+  verificationLogs: many(verificationLogs),
+}));
+
+export const companyProfilesRelations = relations(companyProfiles, ({ one, many }) => ({
+  user: one(users, {
+    fields: [companyProfiles.userId],
+    references: [users.id],
+  }),
+  productListings: many(productListings),
+}));
+
+export const productListingsRelations = relations(productListings, ({ one, many }) => ({
+  company: one(companyProfiles, {
+    fields: [productListings.companyId],
+    references: [companyProfiles.id],
+  }),
+  units: many(productUnits),
+}));
+
+export const productUnitsRelations = relations(productUnits, ({ one }) => ({
+  productListing: one(productListings, {
+    fields: [productUnits.productListingId],
+    references: [productListings.id],
+  }),
+  orderItem: one(orderItems, {
+    fields: [productUnits.id],
+    references: [orderItems.productUnitId],
+  }),
+  pufSeal: one(pufSeals, {
+    fields: [productUnits.pufSealId],
+    references: [pufSeals.id],
+  }),
+}));
+
+export const ordersRelations = relations(orders, ({ one, many }) => ({
+  customer: one(users, {
+    fields: [orders.customerId],
+    references: [users.id],
+  }),
+  items: many(orderItems),
+}));
+
+export const orderItemsRelations = relations(orderItems, ({ one, many }) => ({
+  order: one(orders, {
+    fields: [orderItems.orderId],
+    references: [orders.id],
+  }),
+  productUnit: one(productUnits, {
+    fields: [orderItems.productUnitId],
+    references: [productUnits.id],
+  }),
+  pufSeal: one(pufSeals, {
+    fields: [orderItems.pufSealId],
+    references: [pufSeals.id],
+  }),
+  verificationLogs: many(verificationLogs),
+  pufVerificationResults: many(pufVerificationResults),
+}));
+
+export const verificationLogsRelations = relations(verificationLogs, ({ one }) => ({
+  orderItem: one(orderItems, {
+    fields: [verificationLogs.orderItemId],
+    references: [orderItems.id],
+  }),
+  customer: one(users, {
+    fields: [verificationLogs.customerId],
+    references: [users.id],
+  }),
+  scannedProductUnit: one(productUnits, {
+    fields: [verificationLogs.scannedProductUnitId],
+    references: [productUnits.id],
+  }),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  user: one(users, {
+    fields: [sessions.userId],
+    references: [users.id],
+  }),
+}));
+
+export const pufSealsRelations = relations(pufSeals, ({ one, many }) => ({
+  company: one(companyProfiles, {
+    fields: [pufSeals.manufacturerId],
+    references: [companyProfiles.id],
+  }),
+  productUnit: one(productUnits, {
+    fields: [pufSeals.productUnitId],
+    references: [productUnits.id],
+  }),
+  poseTemplates: many(pufPoseTemplates),
+  verificationResults: many(pufVerificationResults),
+}));
+
+export const pufPoseTemplatesRelations = relations(pufPoseTemplates, ({ one }) => ({
+  seal: one(pufSeals, {
+    fields: [pufPoseTemplates.sealId],
+    references: [pufSeals.id],
+  }),
+}));
+
+export const pufVerificationSessionsRelations = relations(
+  pufVerificationSessions,
+  ({ one, many }) => ({
+    customer: one(users, {
+      fields: [pufVerificationSessions.customerId],
+      references: [users.id],
+    }),
+    order: one(orders, {
+      fields: [pufVerificationSessions.orderId],
+      references: [orders.id],
+    }),
+    orderItem: one(orderItems, {
+      fields: [pufVerificationSessions.orderItemId],
+      references: [orderItems.id],
+    }),
+    productUnit: one(productUnits, {
+      fields: [pufVerificationSessions.productUnitId],
+      references: [productUnits.id],
+    }),
+    pufSeal: one(pufSeals, {
+      fields: [pufVerificationSessions.pufSealId],
+      references: [pufSeals.id],
+    }),
+    results: many(pufVerificationResults),
+  })
+);
+
+export const pufVerificationResultsRelations = relations(pufVerificationResults, ({ one }) => ({
+  session: one(pufVerificationSessions, {
+    fields: [pufVerificationResults.sessionId],
+    references: [pufVerificationSessions.id],
+  }),
+  customer: one(users, {
+    fields: [pufVerificationResults.customerId],
+    references: [users.id],
+  }),
+  orderItem: one(orderItems, {
+    fields: [pufVerificationResults.orderItemId],
+    references: [orderItems.id],
+  }),
+  pufSeal: one(pufSeals, {
+    fields: [pufVerificationResults.pufSealId],
+    references: [pufSeals.id],
+  }),
+}));
+
+export const pufCalibrationSettingsRelations = relations(pufCalibrationSettings, ({ one }) => ({
+  company: one(companyProfiles, {
+    fields: [pufCalibrationSettings.companyId],
+    references: [companyProfiles.id],
+  }),
+}));

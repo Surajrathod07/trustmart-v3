@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420" role="img" aria-label="Smart Fitness Watch">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F4F6F9"/>
+      <stop offset="100%" stop-color="#DDE3EC"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#DDE3EC" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#1A202C" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="320" cy="195" r="190" fill="url(#glow)"/>
+  <ellipse cx="320" cy="336" rx="120" ry="16" fill="#B8C2D1" opacity="0.45"/>
+  <g filter="url(#shadow)">
+    <rect x="292" y="76" width="56" height="260" rx="18" fill="#334155"/>
+    <rect x="256" y="132" width="128" height="148" rx="30" fill="#0F172A" stroke="#64748B" stroke-width="5"/>
+    <rect x="270" y="146" width="100" height="120" rx="20" fill="#111827"/>
+    <text x="320" y="200" text-anchor="middle" font-family="monospace" font-size="24" font-weight="800" fill="#10B981">09:41</text>
+    <path d="M286 232 L302 232 L310 218 L322 242 L332 226 L354 226" stroke="#38BDF8" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+  <rect x="24" y="24" rx="10" ry="10" width="164" height="28" fill="#FFFFFF" opacity="0.88"/>
+  <circle cx="40" cy="38" r="5" fill="#0284C7"/>
+  <text x="54" y="42" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" fill="#1A202C" letter-spacing="0.06em">ELECTRONICS</text>
+  <text x="320" y="388" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" fill="#475569">Smart Fitness Watch</text>
+</svg>

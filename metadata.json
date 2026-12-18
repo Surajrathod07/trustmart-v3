@@ -1,0 +1,6 @@
+{
+  "name": "TrustMart",
+  "description": "TrustMart — Cryptographic Product Authentication System. One Product. One Identity. Verified Trust.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

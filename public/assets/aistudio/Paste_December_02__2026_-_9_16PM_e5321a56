@@ -1,0 +1,1055 @@
+# MASTER IMPLEMENTATION PROMPT — TRUSTMART
+
+## 1. Project Objective
+
+Act as a senior full-stack software engineer, UI/UX designer, cryptographic security engineer and deployment engineer.
+
+Build a complete, functional, production-oriented full-stack web application named **TrustMart — Cryptographic Product Authentication System**.
+
+This is a completely redesigned project. Do not reuse the previous blockchain-based TrustMart architecture.
+
+The fundamental concept is:
+
+**One Product. One Unique Cryptographic Identity. Two Securely Linked Records.**
+
+Every individual physical product receives a unique cryptographic identity during registration at the company level. This identity is linked to a downloadable QR code attached to the physical product.
+
+When a customer purchases the product, the same verification hash is securely assigned to the customer's order in the backend database.
+
+After receiving the product, the customer opens TrustMart on their Android smartphone, scans the QR code using the camera and verifies whether the received product matches the original identity assigned to their order.
+
+The complete process must work through real backend APIs, cryptographic operations and persistent database records.
+
+Do not create a frontend-only simulation.
+
+## 2. Non-Negotiable Implementation Instructions
+
+- Project name must remain TrustMart.
+- Build the complete project from start to finish.
+- Create all necessary frontend, backend, database and configuration files.
+- Do not stop after generating an implementation plan.
+- Do not ask unnecessary questions or request intermediate confirmations.
+- Do not leave incomplete components, TODOs, placeholder functions or non-functional buttons.
+- Do not use hardcoded authentication or verification results.
+- Do not implement blockchain, Solidity, Ethereum, smart contracts, image processing, AI, ML or NFC.
+- Do not introduce unnecessary features outside the product authentication workflow.
+- Prioritize functionality, security, visual quality and deployment readiness.
+- Execute the application, test its functionality, identify errors and resolve them before completing the task.
+
+## 3. Technology Stack
+
+Use the following technology stack:
+
+**Frontend**
+- React.js
+- Vite
+- TypeScript
+- Tailwind CSS
+- Lucide React icons
+- React Router
+- Responsive Progressive Web App
+
+**Backend**
+- Node.js
+- Express.js
+- REST APIs
+- Node.js native Crypto module
+
+**Database**
+- PostgreSQL
+- Prisma ORM
+- Database migrations and seed scripts
+
+**Cryptography**
+- Cryptographically Secure Pseudorandom Number Generator
+- 256-bit random product tokens
+- SHA-256 hashing
+- Constant-time hash comparison
+- AES-256-GCM encryption for recoverable QR token storage
+
+**Authentication**
+- Secure server-side sessions
+- HTTP-only cookies
+- Password hashing using bcrypt
+- Role-based access control
+- Persistent session storage
+
+**QR Technology**
+- qrcode for real QR code generation
+- html5-qrcode for smartphone camera scanning
+- QR image upload as an alternative scanning method
+
+**PWA**
+- vite-plugin-pwa
+- Web App Manifest
+- Service Worker
+- Android home screen installation
+- Standalone application display mode
+- HTTPS camera compatibility
+
+Use mutually compatible dependency versions and generate a package lock file.
+
+## 4. UI/UX Design Requirements
+
+Create a premium, sophisticated, professional interface using a modern **Neumorphism design system**.
+
+The software should look like a genuine commercial product authentication platform, not a basic college project.
+
+Design specifications:
+
+- Soft neumorphic cards
+- Subtle raised and inset shadows
+- Off-white and light-grey backgrounds
+- Dark charcoal typography
+- Emerald green authentication accents
+- Clean typography using Inter or an equivalent font
+- Consistent rounded corners
+- Professional Lucide icons
+- Smooth, subtle micro-interactions
+- Proper visual hierarchy
+- Adequate whitespace
+- Accessible text contrast
+- Skeleton loading states
+- Meaningful empty states
+- Toast notifications
+- Responsive forms and tables
+
+Avoid excessive gradients, decorative animations, unnecessary illustrations, emojis and visual clutter.
+
+Desktop interfaces should use a collapsible sidebar.
+
+Mobile interfaces should use a compact header and bottom navigation where appropriate.
+
+Both dashboards must work perfectly on desktop and Android smartphones.
+
+## 5. Landing Page and Authentication
+
+Create a clean TrustMart landing page displaying:
+
+- TrustMart logo and brand name
+- Tagline: One Product. One Identity. Verified Trust.
+- A concise explanation of the authentication mechanism
+- Company Portal button
+- Customer Portal button
+
+Provide two independent authentication portals:
+
+### Company Portal
+
+- Company registration
+- Company login
+- Company name
+- Company email
+- Secure password
+- Logout functionality
+
+### Customer Portal
+
+- Customer registration
+- Customer login
+- Full name
+- Email address
+- Secure password
+- Logout functionality
+
+Implement genuine backend authentication.
+
+Company accounts must never access customer-only operations. Customer accounts must never access company-only operations.
+
+Enforce role-based access control on the backend, not just through frontend route protection.
+
+Companies registered in this prototype are self-registered demo manufacturers. Do not claim that their legal identities have been independently verified.
+
+## 6. Company Dashboard
+
+Create a complete company dashboard with the following navigation:
+
+1. Overview
+2. Product Catalogue
+3. Register Product
+4. QR Management
+5. Orders
+6. Verification Logs
+7. Settings
+
+### 6.1 Overview
+
+Display database-driven statistics:
+
+- Total registered product units
+- Available inventory
+- Total orders
+- Successfully verified products
+- Failed verification attempts
+- Pending deliveries
+
+Include recent orders and recent verification activity.
+
+All statistics must be calculated from real database records.
+
+### 6.2 Product Catalogue
+
+Allow companies to create product listings containing:
+
+- Product name
+- Brand
+- Category
+- Description
+- Price in INR
+- Product image
+- Model number, if applicable
+- Manufacturing details
+
+Display:
+
+- Product image
+- Product name
+- Available stock
+- Price
+- Registered units
+- Assigned units
+- Verification status
+
+Support searching, category filtering and editing product metadata.
+
+A product listing represents a product type. Every individual physical unit belonging to that listing must have its own unique cryptographic identity.
+
+### 6.3 Register Product Units
+
+Allow the company to register one or multiple physical units under a product listing.
+
+Collect:
+
+- Product listing
+- Serial number
+- Batch number
+- Manufacturing date
+- Quantity
+
+When multiple units are registered, generate a different serial number and cryptographic token for every unit.
+
+For every physical product unit, the backend must:
+
+1. Generate a unique cryptographically secure 256-bit random token using crypto.randomBytes(32).
+2. Encode the token in hexadecimal format.
+3. Generate its SHA-256 verification hash.
+4. Assign a unique product unit ID.
+5. Store the verification hash in the database.
+6. Encrypt the original QR token using AES-256-GCM and an environment-managed encryption key so that authorized companies can securely regenerate the QR image.
+7. Generate an actual machine-readable QR code containing the product token.
+8. Associate the QR code with the registered physical unit.
+9. Set the product unit status to AVAILABLE.
+
+Use database uniqueness constraints for serial numbers, product identifiers and verification hashes.
+
+The cryptographic token must be generated exclusively on the backend.
+
+Never use Math.random(), timestamps or sequential IDs as cryptographic secrets.
+
+### 6.4 QR Management
+
+Create a dedicated QR management interface.
+
+Display:
+
+- Product name
+- Product unit ID
+- Serial number
+- Batch number
+- Actual generated QR code
+- Masked verification hash
+- Registration timestamp
+- Current product status
+
+Provide functional actions:
+
+- View QR code
+- Download QR code as PNG
+- Print QR label
+- View product details
+
+The printable label should include:
+
+- TrustMart branding
+- Product name
+- Serial number
+- QR code
+- Scan to Verify text
+
+Ensure QR codes are high contrast, appropriately sized and have sufficient quiet zones for reliable smartphone camera scanning.
+
+Downloading or printing the same QR code again must not generate a new cryptographic identity.
+
+Only the company that owns a product may retrieve its QR code.
+
+### 6.5 Order Management
+
+Display all orders associated with the company's products.
+
+Include:
+
+- Order ID
+- Customer name
+- Product
+- Assigned serial number
+- Quantity
+- Order date
+- Order status
+- Verification status
+
+Allow the company to process and ship orders.
+
+Use appropriate lifecycle states:
+
+PLACED → PROCESSING → SHIPPED → DELIVERED → VERIFIED
+
+Prevent invalid status transitions.
+
+Customer-side delivery confirmation should move a shipped order to DELIVERED.
+
+### 6.6 Verification Logs
+
+Display real authentication attempts associated with the company's products.
+
+Include:
+
+- Verification attempt ID
+- Order reference
+- Product serial number
+- Verification result
+- Verification timestamp
+- Reason for failure, where appropriate
+
+Support filtering by successful, failed and previously verified attempts.
+
+## 7. Customer Dashboard
+
+Create a separate customer dashboard with the following navigation:
+
+1. Overview
+2. Explore Products
+3. My Orders
+4. Scan & Verify
+5. Verification History
+6. Profile
+
+### 7.1 Customer Overview
+
+Display:
+
+- Welcome message
+- Total orders
+- Products awaiting verification
+- Successfully verified products
+- Recent orders
+- Quick Scan & Verify action
+
+All data must come from the backend.
+
+### 7.2 Explore Products
+
+Create a simple product marketplace featuring products registered by company accounts.
+
+Display:
+
+- Product image
+- Product name
+- Brand
+- Manufacturer
+- Category
+- Price
+- Availability
+- View Details
+- Place Order button
+
+Include product search and category filtering.
+
+The purpose of the marketplace is to demonstrate genuine product ordering and authentication, not to implement a complete e-commerce platform.
+
+Do not implement payment gateways, payment processing, recommendations or unnecessary shopping features.
+
+### 7.3 Place Order
+
+When a customer places an order:
+
+1. Verify the customer is authenticated.
+2. Validate the product listing and available inventory.
+3. Select an available individual physical product unit.
+4. Create a new customer order.
+5. Assign the selected product unit to the order.
+6. Copy the product unit's verification hash into the customer's order item as its expected verification hash.
+7. Mark the physical product unit as RESERVED or ASSIGNED.
+8. Prevent the same physical unit from being allocated to multiple customers.
+9. Complete the entire allocation using an atomic database transaction.
+
+The customer must never receive or manually enter the raw cryptographic product token.
+
+The expected verification hash must be securely maintained in the customer's backend order record.
+
+The assignment should happen automatically without any manual key exchange.
+
+For orders containing multiple units, assign a separate verification identity to each individual order item.
+
+### 7.4 My Orders
+
+Display:
+
+- Order ID
+- Product image
+- Product name
+- Company name
+- Order date
+- Product serial number
+- Order status
+- Verification status
+
+Provide:
+
+- View Order Details
+- Confirm Delivery
+- Verify Product
+
+Enable verification after delivery confirmation.
+
+For a physical demonstration, allow the company to ship the order immediately and the customer to confirm receiving it.
+
+### 7.5 Scan & Verify
+
+This is the most important customer-side module.
+
+Create a dedicated mobile-first QR scanner interface.
+
+Include:
+
+- Real-time smartphone camera preview
+- QR scanning frame
+- Rear-camera preference
+- Camera permission handling
+- Start Scanner button
+- Stop Scanner button
+- Camera switching when supported
+- Upload QR Image alternative
+- Selected order or order item information
+
+The scanner must use the actual Android smartphone camera.
+
+After detecting a valid TrustMart QR code:
+
+1. Pause scanning to prevent repeated submissions.
+2. Extract the cryptographic product token.
+3. Validate the QR payload format.
+4. Send the token and selected order item ID to the authenticated backend.
+5. Display a verification loading state.
+6. Render the actual verification result returned by the backend.
+7. Release camera resources when scanning finishes or the customer leaves the page.
+
+Do not perform the authoritative verification in the frontend.
+
+Handle denied permissions, invalid QR codes, unavailable cameras and network failures gracefully.
+
+## 8. Core Cryptographic Architecture
+
+Implement the following exact authentication mechanism.
+
+At the company level:
+
+T = Cryptographically secure random 256-bit token
+
+H_company = SHA256(T)
+
+Store H_company in the registered product unit record.
+
+The QR code contains T using a versioned TrustMart payload.
+
+When the product is purchased:
+
+H_customer = H_company
+
+Store H_customer in the customer's order item record.
+
+When the customer scans the received product:
+
+T_scanned = Token extracted from QR code
+
+H_scanned = SHA256(T_scanned)
+
+The backend must verify:
+
+H_scanned = H_company = H_customer
+
+The result is successful only when:
+
+- The product token belongs to a registered product.
+- The scanned product matches the exact product unit assigned to the order.
+- The scanned hash matches both stored verification hashes.
+- The authenticated customer owns the order.
+- The order is eligible for verification.
+- The product identity has not been revoked.
+
+Use crypto.timingSafeEqual() for comparison after validating equal buffer lengths.
+
+Implement the hashing consistently using the same input encoding throughout the application.
+
+Do not regenerate the company's token when creating a customer order.
+
+The cryptographic identity must remain consistent throughout the product lifecycle.
+
+Product registration, order assignment and verification must be genuine backend operations.
+
+## 9. Verification Result Interface
+
+Create a premium digital authentication report card.
+
+### Successful Verification
+
+Display a large emerald-green success badge with a shield-check icon.
+
+Heading:
+
+**AUTHENTIC PRODUCT — IDENTITY VERIFIED**
+
+Subheading:
+
+The scanned product identity matches the original company-registered identity assigned to your order.
+
+Display:
+
+- Product image
+- Product name
+- Manufacturer
+- Product serial number
+- Batch number
+- Order ID
+- Unique verification reference
+- Verification timestamp
+- Cryptographic identity matched
+- Order ownership confirmed
+- Registration record validated
+
+Display a masked representation of the verification hash.
+
+Provide:
+
+- View Order
+- Download Verification Report
+- Back to Dashboard
+
+Generate a real downloadable or print-ready verification certificate.
+
+Include a concise disclaimer explaining that the system verifies the registered product identity and order association, not the physical material or contents of the product.
+
+### Failed Verification
+
+Display a red security warning.
+
+Heading:
+
+**PRODUCT VERIFICATION FAILED**
+
+Provide an appropriate result:
+
+- Invalid QR code
+- Unregistered product identity
+- Product does not match this order
+- Product identity revoked
+- Order is not eligible for verification
+
+Allow the customer to retry scanning.
+
+Do not automatically declare that a physical product is counterfeit solely because verification fails.
+
+Do not reveal another customer's personal information or order details.
+
+### Previously Verified Product
+
+Display:
+
+**ALREADY VERIFIED**
+
+Show the original successful verification timestamp and verification reference.
+
+Repeated scanning by the original customer should display the existing report without creating multiple successful authentication records.
+
+Use an atomic verification transaction to prevent simultaneous requests from creating duplicate successful records.
+
+## 10. Database Architecture
+
+Implement a proper relational PostgreSQL database.
+
+Create Prisma models for:
+
+### User
+
+- id
+- name
+- email
+- passwordHash
+- role
+- createdAt
+- updatedAt
+
+### CompanyProfile
+
+- id
+- userId
+- companyName
+- companyDescription
+- createdAt
+
+### ProductListing
+
+- id
+- companyId
+- name
+- brand
+- category
+- description
+- price
+- imageUrl
+- createdAt
+- updatedAt
+
+### ProductUnit
+
+- id
+- productListingId
+- serialNumber
+- batchNumber
+- manufacturingDate
+- verificationHash
+- encryptedToken
+- encryptionIV
+- encryptionAuthTag
+- status
+- createdAt
+- verifiedAt
+
+### Order
+
+- id
+- customerId
+- status
+- totalAmount
+- createdAt
+- updatedAt
+
+### OrderItem
+
+- id
+- orderId
+- productUnitId
+- expectedVerificationHash
+- unitPrice
+- verificationStatus
+- verifiedAt
+
+### VerificationLog
+
+- id
+- orderItemId
+- customerId
+- scannedProductUnitId, when known
+- result
+- reason
+- verificationReference
+- createdAt
+
+### Session
+
+Maintain persistent authentication sessions.
+
+Define proper relations, enums, foreign keys, unique constraints and indexes.
+
+Add migration files and a functional database seed script.
+
+Do not use browser localStorage as the authoritative database.
+
+Do not store passwords in plain text.
+
+Never store raw scanned tokens in verification logs.
+
+## 11. Backend APIs
+
+Implement complete REST APIs covering:
+
+**Authentication**
+- POST /api/auth/company/register
+- POST /api/auth/customer/register
+- POST /api/auth/login
+- POST /api/auth/logout
+- GET /api/auth/me
+
+**Company**
+- GET /api/company/dashboard
+- GET /api/company/products
+- POST /api/company/products
+- PATCH /api/company/products/:id
+- POST /api/company/products/:id/units
+- GET /api/company/units
+- GET /api/company/units/:id/qr
+- GET /api/company/orders
+- PATCH /api/company/orders/:id/status
+- GET /api/company/verifications
+
+**Customer**
+- GET /api/customer/dashboard
+- GET /api/products
+- GET /api/products/:id
+- POST /api/customer/orders
+- GET /api/customer/orders
+- GET /api/customer/orders/:id
+- POST /api/customer/orders/:id/confirm-delivery
+- POST /api/customer/verify
+- GET /api/customer/verifications
+- GET /api/customer/verifications/:id/report
+
+**System**
+- GET /api/health
+
+Additional internal routes may be implemented only when required for functionality.
+
+Validate every request using a schema-validation library such as Zod.
+
+Provide consistent API responses, appropriate HTTP status codes and centralized error handling.
+
+## 12. Security Requirements
+
+Implement practical application security:
+
+- Cryptographically secure random tokens
+- SHA-256 identity hashing
+- Authenticated AES-256-GCM encryption
+- Secure password hashing
+- HTTP-only session cookies
+- Secure cookies in production
+- Session expiration and logout
+- CSRF protection for state-changing operations
+- Role-based access control
+- Resource ownership validation
+- API rate limiting
+- Security headers using Helmet
+- Strict input validation
+- Database uniqueness constraints
+- Atomic order allocation
+- Atomic verification operations
+- Environment-based secrets
+- Protection against unauthorized QR retrieval
+- No raw token exposure through public APIs
+- No sensitive data in server logs
+
+Never expose database credentials, encryption keys or session secrets to the frontend.
+
+Do not present static QR codes as impossible to clone.
+
+The system authenticates the registered digital identity associated with a customer's specific order. Copied QR codes remain a physical security limitation.
+
+## 13. Android Progressive Web App
+
+TrustMart must be installable as an Android application directly from the deployed website.
+
+Implement:
+
+- Complete manifest.webmanifest
+- App name: TrustMart
+- Short name: TrustMart
+- Standalone display mode
+- Brand theme colors
+- 192x192 app icon
+- 512x512 app icon
+- Maskable app icon
+- Service worker
+- Offline application shell
+- Install App button where browser installation events are supported
+- Manual installation instructions as fallback
+
+The PWA must open in standalone application mode after installation.
+
+It must support:
+
+- Company login
+- Customer login
+- All dashboards
+- Product browsing
+- Ordering
+- QR code downloading
+- Smartphone rear-camera scanning
+- Live backend authentication
+
+Do not cache private dashboard responses, session APIs, QR tokens or verification requests in the service worker.
+
+The application shell may be available offline, but cryptographic verification must require a live backend connection.
+
+Do not simulate offline verification.
+
+The Android camera must work through HTTPS.
+
+Remember that accessing an HTTP localhost server through a laptop's LAN IP generally does not provide the secure browser context needed for camera access.
+
+Provide an HTTPS deployment path and an optional secure development tunnel workflow.
+
+Do not require Android Studio or Play Store publication.
+
+## 14. Project Folder Structure
+
+Organize the project professionally:
+
+```text
+TrustMart/
+├── client/
+│   ├── public/
+│   │   ├── icons/
+│   │   └── PWA assets
+│   ├── src/
+│   │   ├── components/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   │   ├── company/
+│   │   │   ├── customer/
+│   │   │   └── auth/
+│   │   ├── services/
+│   │   ├── hooks/
+│   │   ├── contexts/
+│   │   ├── types/
+│   │   └── styles/
+│   ├── package.json
+│   └── vite.config.ts
+├── server/
+│   ├── prisma/
+│   │   ├── schema.prisma
+│   │   ├── migrations/
+│   │   └── seed.ts
+│   ├── src/
+│   │   ├── routes/
+│   │   ├── controllers/
+│   │   ├── services/
+│   │   ├── middleware/
+│   │   ├── crypto/
+│   │   ├── validators/
+│   │   └── app.ts
+│   └── package.json
+├── tests/
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── package.json
+├── README.md
+└── DEPLOYMENT.md
+```
+
+Adjust the structure only where necessary for a working implementation.
+
+## 15. Demo Data
+
+Provide an idempotent development-only seed script.
+
+Create a demo company and a demo customer.
+
+Company credentials:
+
+Email: company@trustmart.demo
+
+Password: TrustMart@123
+
+Customer credentials:
+
+Email: customer@trustmart.demo
+
+Password: TrustMart@123
+
+Create sample product listings across:
+
+- Cosmetics
+- Electronics
+- Pharmaceuticals
+- Apparel
+
+Register several individual physical units with real unique cryptographic identities and genuine QR codes.
+
+Create demo orders in various lifecycle states to demonstrate dashboard functionality.
+
+Ensure newly registered products and orders also work correctly.
+
+Demo credentials must not be automatically enabled in production.
+
+## 16. Deployment Architecture
+
+Make the application easy to deploy.
+
+Prefer a single-origin deployment where Express serves both the compiled React frontend and the backend API.
+
+Use PostgreSQL as the persistent cloud database.
+
+Provide:
+
+- Root-level dependency installation
+- Development startup command
+- Production build command
+- Production startup command
+- Database migration command
+- Database seed command
+- Docker Compose configuration for local PostgreSQL
+- Complete environment variable configuration
+- HTTPS cloud deployment instructions
+
+The .env.example should include:
+
+- DATABASE_URL
+- SESSION_SECRET
+- QR_ENCRYPTION_KEY
+- PORT
+- NODE_ENV
+- APP_URL
+
+Provide a secure command for generating the required secrets.
+
+Ensure the server respects the hosting platform's PORT environment variable.
+
+Configure proxy trust appropriately for secure production sessions.
+
+Provide SPA route fallback without interfering with API routes.
+
+Prepare deployment instructions for a Node-compatible HTTPS hosting platform such as Render or Railway.
+
+Do not require a local computer to remain running after cloud deployment.
+
+Do not claim deployment has been completed unless the live application has actually been deployed and tested.
+
+## 17. End-to-End Testing
+
+Before finishing, execute and validate these scenarios:
+
+**Test 1 — Company Registration**
+
+Register a company account and log into the company dashboard.
+
+**Test 2 — Product Registration**
+
+Create a product listing and register two separate physical units.
+
+Verify that both units receive different cryptographic tokens, hashes and QR codes.
+
+**Test 3 — QR Download**
+
+Download both QR codes as valid PNG images.
+
+Ensure the QR codes can be decoded and correspond to their original product units.
+
+**Test 4 — Customer Registration**
+
+Register a customer and log into the customer dashboard.
+
+**Test 5 — Order Placement**
+
+Place an order for a registered product.
+
+Verify that exactly one available physical unit is assigned and its expected hash is stored in the order item.
+
+**Test 6 — Delivery**
+
+Process and ship the order from the company dashboard.
+
+Confirm delivery from the customer dashboard.
+
+**Test 7 — Successful Authentication**
+
+Submit the QR token belonging to the assigned unit.
+
+Confirm the backend returns a successful authentication result and creates a verification record.
+
+**Test 8 — Incorrect Product**
+
+Submit the QR token belonging to a different product unit.
+
+Confirm the backend rejects it.
+
+**Test 9 — Invalid QR**
+
+Submit an invalid or random token.
+
+Confirm verification fails safely.
+
+**Test 10 — Duplicate Verification**
+
+Scan an already verified product again.
+
+Confirm the original verification report is returned without creating another successful record.
+
+**Test 11 — Unauthorized Access**
+
+Ensure another customer cannot verify an order that does not belong to them.
+
+Ensure one company cannot retrieve another company's QR codes.
+
+**Test 12 — Mobile and PWA**
+
+Verify mobile responsiveness, PWA configuration, installation eligibility and scanner permission handling.
+
+Test physical Android camera scanning if an actual Android device is available. Otherwise clearly identify it as the remaining manual device test.
+
+**Test 13 — Concurrency**
+
+Ensure simultaneous customer orders cannot allocate the same physical product unit.
+
+Ensure simultaneous verification requests cannot produce duplicate successful verification records.
+
+Run automated backend integration tests, frontend type checks and the production build.
+
+Fix discovered errors.
+
+## 18. Final Demonstration Workflow
+
+The completed software must support the following real-world demonstration without manual database editing:
+
+1. Open TrustMart on the laptop.
+2. Login as the company.
+3. Create a product listing.
+4. Register two individual physical products.
+5. Generate two unique cryptographic identities and QR codes.
+6. Download and print the QR labels.
+7. Attach the QR labels to two physical product boxes.
+8. Open TrustMart on the Android smartphone.
+9. Install TrustMart as a PWA.
+10. Login as the customer.
+11. Browse the registered products.
+12. Place an order.
+13. Process and ship the order from the company dashboard.
+14. Confirm delivery from the smartphone.
+15. Open Scan & Verify.
+16. Scan the correct physical product QR code.
+17. Display the green authentication report card.
+18. Scan the incorrect product QR code and demonstrate the red failure result.
+19. View the authentication history.
+20. View the updated company verification logs.
+
+All operations must communicate with the same persistent backend database.
+
+## 19. Final Execution Instructions
+
+Start implementing immediately in the current workspace.
+
+Do not provide only explanations, sample code, architecture documents or mockups.
+
+Actually create the complete application.
+
+Install dependencies, initialize the database, execute migrations, seed development data, start the servers, inspect the UI, run tests and resolve errors.
+
+Do not waste execution time on unrelated web research or unnecessary features.
+
+Prioritize the working end-to-end product authentication workflow before visual refinements.
+
+If a required external service or credential is unavailable, complete everything possible locally and provide the exact remaining configuration steps. Do not fabricate successful tests or deployment results.
+
+When implementation is complete, provide only:
+
+1. Final implementation status.
+2. Working project location.
+3. Exact commands to run the application.
+4. Demo login credentials.
+5. Local application URL.
+6. HTTPS deployment instructions or live URL if actually deployed.
+7. Android PWA installation steps.
+8. Automated testing results and any remaining manual tests.
+
+The final deliverable must be a complete, functional, visually polished TrustMart full-stack application with real cryptographic product authentication.
+
+Begin execution now.

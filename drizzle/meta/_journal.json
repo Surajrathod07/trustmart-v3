@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796232938757,
+      "tag": "0000_eager_thanos",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797568972203,
+      "tag": "0001_trustmart_v3_puf",
+      "breakpoints": true
+    }
+  ]
+}
