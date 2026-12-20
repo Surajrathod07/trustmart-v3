@@ -9,7 +9,7 @@ import {
   pufPoseTemplates,
   pufSeals,
 } from '../../db/schema.ts';
-import { AuthRequest, requireAuth, requireCompany } from '../middleware/auth.ts';
+import { AuthRequest, requireAuth, requireCompany, requireAction } from '../middleware/auth.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import {
   pufCalibrationUpdateSchema,
@@ -76,7 +76,7 @@ function generateSealCode(): string {
   return `PUF-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
-router.get('/poses', (_req, res) => {
+router.get('/poses', requireAction('checkpoint:puf:poses:read'), (_req, res) => {
   res.json({
     poses: PUF_POSE_DEFINITIONS,
     samplesPerPose: 2,
@@ -86,7 +86,7 @@ router.get('/poses', (_req, res) => {
   });
 });
 
-router.get('/calibration', async (req: AuthRequest, res, next) => {
+router.get('/calibration', requireAction('cp1:puf:calibration:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const row = await getCompanyCalibration(companyId);
@@ -96,7 +96,7 @@ router.get('/calibration', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.patch('/calibration', async (req: AuthRequest, res, next) => {
+router.patch('/calibration', requireAction('cp1:puf:calibration:write'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const input = pufCalibrationUpdateSchema.parse(req.body);
@@ -125,7 +125,7 @@ router.patch('/calibration', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.post('/quality-check', async (req: AuthRequest, res, next) => {
+router.post('/quality-check', requireAction('cp1:puf:quality_check'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const input = pufQualityCheckSchema.parse(req.body);
@@ -146,7 +146,7 @@ router.post('/quality-check', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/seals', async (req: AuthRequest, res, next) => {
+router.get('/seals', requireAction('cp1:puf:seals:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const rows = await db
@@ -183,7 +183,7 @@ router.get('/seals', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/units/:unitId', async (req: AuthRequest, res, next) => {
+router.get('/units/:unitId', requireAction('checkpoint:puf:unit:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const unitId = String(req.params.unitId);
@@ -255,7 +255,7 @@ router.get('/units/:unitId', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.post('/units/:unitId/enroll', async (req: AuthRequest, res, next) => {
+router.post('/units/:unitId/enroll', requireAction('cp1:puf:enroll'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const unitId = String(req.params.unitId);
@@ -512,7 +512,7 @@ router.post('/units/:unitId/enroll', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.patch('/seals/:sealId/revoke', async (req: AuthRequest, res, next) => {
+router.patch('/seals/:sealId/revoke', requireAction('cp1:puf:seals:revoke'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const sealId = String(req.params.sealId);

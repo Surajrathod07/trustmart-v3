@@ -8,23 +8,23 @@ import { ensurePufV3Schema } from '../db/ensurePufSchema.ts';
 import { validateEnvironment } from './env.ts';
 import { csrfProtection } from './middleware/auth.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
-import authRoutes from './routes/authRoutes.ts';
+import { createAuthRouter } from './routes/authRoutes.ts';
+import adminRoutes from './routes/adminRoutes.ts';
 import companyRoutes from './routes/companyRoutes.ts';
+import custodyRoutes from './routes/custodyRoutes.ts';
 import pufCompanyRoutes from './routes/pufCompanyRoutes.ts';
 import customerRoutes, { publicProductRouter } from './routes/customerRoutes.ts';
 import pufCustomerRoutes from './routes/pufCustomerRoutes.ts';
+import type { GoogleTokenVerifier } from './auth/tokenService.ts';
+import { isOriginAllowed } from './auth/originPolicy.ts';
 
 let envChecked = false;
 
-function getAllowedCorsOrigins(): string[] {
-  const raw = process.env.FRONTEND_ORIGIN || '';
-  return raw
-    .split(',')
-    .map((s) => s.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+export interface CreateApiAppOptions {
+  verifyGoogleIdToken?: GoogleTokenVerifier;
 }
 
-export function createApiApp() {
+export function createApiApp(options: CreateApiAppOptions = {}) {
   if (!envChecked) {
     envChecked = true;
     const envCheck = validateEnvironment();
@@ -40,10 +40,10 @@ export function createApiApp() {
   app.set('trust proxy', 1);
 
   app.use((req, res, next) => {
-    const allowed = getAllowedCorsOrigins();
-    const reqOrigin = req.headers.origin?.replace(/\/+$/, '');
-    if (reqOrigin && allowed.includes(reqOrigin)) {
-      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+    const reqOrigin = req.headers.origin;
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString();
+    if (reqOrigin && isOriginAllowed(reqOrigin, host)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin.replace(/\/+$/, ''));
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
@@ -108,6 +108,14 @@ export function createApiApp() {
     message: { error: 'Too many verification attempts. Please wait a moment.' },
   });
 
+  const custodyLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many custody handover requests. Please wait a moment.' },
+  });
+
   app.get('/api/health', async (_req, res) => {
     try {
       await db.execute(sql`SELECT 1`);
@@ -117,7 +125,9 @@ export function createApiApp() {
     }
   });
 
-  app.use('/api/auth', authLimiter, authRoutes);
+  app.use('/api/auth', authLimiter, createAuthRouter({ verifyGoogleIdToken: options.verifyGoogleIdToken }));
+  app.use('/api/admin', adminRoutes);
+  app.use('/api/custody', custodyLimiter, custodyRoutes);
   app.use('/api/company/puf', pufCompanyRoutes);
   app.use('/api/company', companyRoutes);
   app.use('/api/products', publicProductRouter);

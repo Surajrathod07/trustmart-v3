@@ -719,10 +719,8 @@ const isDirectExecution =
   process.argv[1]?.endsWith('seed.ts');
 
 if (isDirectExecution) {
-  seedDatabase()
-    .then(() => process.exit(0))
-    .catch((err) => {
-      console.error('Seed failed:', err);
-      process.exit(1);
-    });
+  console.error(
+    'TrustMart V4: Legacy demo account seeding is disabled. ALLOW_DEMO_SEED cannot enable demo login accounts. Use verified Google Sign-In and the one-time CLI bootstrap script (npm run auth:bootstrap-admin) instead.'
+  );
+  process.exit(1);
 }

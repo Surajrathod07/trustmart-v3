@@ -14,7 +14,9 @@
     "db:generate": "drizzle-kit generate --config=src/db/drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config=src/db/drizzle.config.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "test": "tsx --test src/services/api.test.ts src/server/crypto/cryptoService.test.ts src/server/puf/pufVisionEngine.test.ts tests/e2e.integration.test.ts"
+    "db:migrate:v4:test": "tsx src/db/migrateV4Test.ts",
+    "auth:bootstrap-admin": "tsx src/server/auth/adminBootstrapCli.ts",
+    "test": "tsx --test src/services/api.test.ts src/server/crypto/cryptoService.test.ts src/server/puf/pufVisionEngine.test.ts src/server/auth/policyEngine.test.ts src/server/auth/tokenService.test.ts src/server/auth/originPolicy.test.ts src/server/custody/custodyEngine.test.ts tests/v4.auth.test.ts tests/v4.custody.test.ts tests/v4.security.test.ts tests/v4.db.integration.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

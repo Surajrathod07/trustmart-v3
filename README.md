@@ -1,127 +1,153 @@
-# TrustMart — Cryptographic Product Authentication System
+# TrustMart V4 — Cryptographic Product Authentication & Custody Ledger
 
 **One Product. One Identity. Verified Trust.**
 
-TrustMart is a full-stack cryptographic product authentication platform and Android-installable Progressive Web App (PWA). Manufacturers register individual physical units with unique 256-bit cryptographically secure random tokens (`SHA-256` hashed for verification, `AES-256-GCM` encrypted for label recovery). When customers place orders, PostgreSQL atomically allocates available physical units and binds their expected verification hashes to the customer's order items. After parcel delivery confirmation, customers scan the attached QR seal via rear smartphone camera, upload the PNG/JPG label, or enter the payload manually to verify authenticity against both manufacturer and order records in constant time.
+TrustMart V4 combines unique unit cryptographic QR tokens (`TM1:<64-hex>`, `SHA-256` hashed and `AES-256-GCM` escrowed), multi-angle optical PUF seal verification, real Firebase Google Sign-In with explicit role-scoped sessions (`CP1`–`CP4`, `COMPANY_ADMIN`, `CUSTOMER`), and an append-only SHA-256 physical custody handover ledger synchronized with `orders.status`.
 
 ---
 
-## Problem Statement & Proposed Solution
+## 1. Two Top-Level Portals & Roles
 
-- **Problem:** Plain serial numbers and static brand URLs printed on packaging can be copied across unrelated orders or tampered with, giving buyers no cryptographic proof that the specific unit in their parcel matches what the manufacturer originally allocated to their order.
-- **Solution:** TrustMart links every physical unit to an independent 256-bit random token (`TM1:<64-hex>`). At checkout, PostgreSQL locks available units (`FOR UPDATE SKIP LOCKED`) and binds `H_customer = H_company = SHA-256(T)` directly to the `order_items` row. Verification succeeds if and only if `H_scanned == H_company == H_customer` (`crypto.timingSafeEqual`) **and** the authenticated buyer owns the delivered order item.
+- **Customer Portal (`/customer/*`)**: Real Google Sign-In (`CUSTOMER` role). Browse catalogue, place orders, view timeline, confirm delivery (blocked if a unit is on `DISCREPANCY_HOLD`), and complete final QR + optical PUF verification.
+- **Company Portal (`/company/*`)**: Real Google Sign-In with explicit pre-scope checkpoint selection and approved PostgreSQL memberships:
+  - `CP1` — **Manufacturer**: Register products/units, enroll 10-image optical PUF seals, bind units to orders (`FACTORY_BOUND`), release units to Inventory (`FACTORY_RELEASED`).
+  - `CP2` — **Inventory**: Receive incoming units (`INVENTORY_RECEIVED`), place holds (`INVENTORY_HELD`), release to Dispatch (`INVENTORY_RELEASED`).
+  - `CP3` — **Dispatch Hub**: Receive parcels (`DISPATCH_RECEIVED`), assign active `CP4` couriers (`COURIER_ASSIGNED`), release for delivery (`DISPATCH_RELEASED` → syncs `orders.status = SHIPPED`).
+  - `CP4` — **Delivery Courier**: Scoped strictly to assigned parcels. Confirm pickup (`DELIVERY_PICKED_UP`) and doorstep delivery (`DELIVERY_HANDOVER_VERIFIED` → syncs `orders.status = DELIVERED`).
+  - `COMPANY_ADMIN` — **Protected Admin Management (`/company/admin`)**: Manage facilities, copy-once staff invitations, memberships (immediate session revocation on suspend), applications, audit events, and independent discrepancy hold resolutions. **Blocked from unit processing, seal enrollment, and operational handovers (separation of duties).**
 
----
-
-## Main Features
-
-- **Company Portal:** Product catalogue CRUD, batch physical-unit registration (`1–50` units per batch), `512 × 512` binary PNG QR label downloads (`Register Product`, `QR Management`, `Order Details`, `Shipping Confirmation`, and shipped orders), order-bound shipping label verification modal, identity revocation, and live verification logs.
-- **Customer Portal:** Dynamic multi-category catalogue (`Cosmetics`, `Electronics`, `Pharmaceuticals`, `Apparel` — 23+ listings, 5+ available units each), atomic single/multi-quantity checkout, 5-stage live order tracker (`Order Placed → Confirmed / Allocated → Shipped → Delivered → Verified`), manual delivery confirmation, rear-camera/upload/manual verification, duplicate-scan (`ALREADY_VERIFIED`) protection, and downloadable `.txt` verification certificates.
-- **Cross-Portal Auto-Sync:** Polling + focus/visibility synchronization (`useAutoSync`) backed by PostgreSQL so shipments, deliveries, stock counts, and verification logs stay synchronized across tabs and devices without WebSockets.
-- **Android PWA:** Web App Manifest (`display: standalone`, `192×192`, `512×512`, maskable icon), `Install App` button with manual Chrome instructions, and `NetworkOnly` service-worker caching for `/api/*` so verification always queries the authoritative server.
+Legacy password logins, demo autofill buttons, and public staff registration routes permanently return `410 Gone`.
 
 ---
 
-## Technology Stack
+## 2. Stack & Verified Requirements
 
-- **Frontend:** React 19, TypeScript, React Router v7, Vite 8, Tailwind CSS v4 (Neumorphic UI), `vite-plugin-pwa`, `html5-qrcode`, `jsqr`, `lucide-react`
-- **Backend:** Node.js, Express 4, Zod, `bcryptjs`, `qrcode`, `helmet`, `cookie-parser`, `express-rate-limit`
-- **Database:** PostgreSQL (Neon / Cloud SQL / local) via `pg` + Drizzle ORM (`drizzle-kit` migrations)
-- **Testing:** `tsx --test` (`node:test` unit + live HTTP/PostgreSQL integration suite) & headless Chromium E2E (`playwright-cli`)
-
----
-
-## System Architecture & Cryptographic Workflow
-
-1. **Registration (`src/server/routes/companyRoutes.ts`):** Company registers `N` units -> backend creates `T = crypto.randomBytes(32).toString('hex')`, computes `H_company = SHA-256(lowercase(T))`, encrypts `T` with `AES-256-GCM`, and stores the unit in `product_units`.
-2. **Checkout Allocation (`src/server/routes/customerRoutes.ts`):** Customer orders quantity `Q` -> PostgreSQL transaction executes `FOR UPDATE SKIP LOCKED LIMIT Q`, marks `Q` distinct `AVAILABLE` units as `ASSIGNED`, and copies each unit's `H_company` into `order_items.expected_verification_hash`.
-3. **Dispatch (`CompanyOrders.tsx`):** Company views exact pre-allocated unit serials and downloads/prints `512 × 512` PNG QR labels before clicking `Confirm Shipment` (`shippedAt` persisted).
-4. **Delivery & Scan (`MyOrders.tsx` + `ScanVerifyPage.tsx`):** Customer sees `Shipped` automatically -> confirms delivery -> scans QR via rear camera, uploads PNG/JPG, or enters payload -> `POST /api/customer/verify` validates `H_scanned == H_company == H_customer` via `crypto.timingSafeEqual()`, marks unit/item/order `VERIFIED`, and logs the certificate.
+- **Runtime:** Node.js `v22.x` (tested on `v22.24.0`), TypeScript `7.0.2`
+- **Package Manager & Lockfile:** `bun.lock` is the active lockfile (`bun install --frozen-lockfile` preferred; `npm install` also works if Bun is not installed)
+- **Frontend:** React 19, Vite 8 (`build.sourcemap: false`), Tailwind CSS v4, `vite-plugin-pwa` (`NetworkOnly` for `/api/*`)
+- **Backend:** Express 4 (`src/server/app.ts`), Drizzle ORM + `pg`, Zod, `helmet`, `express-rate-limit`, `firebase-admin@^13.6.0` (supports Spark/Starter Tier public-key RS256 verification without service account JSON)
+- **Database:** PostgreSQL (Neon or Cloud SQL). Keep `TEST_DATABASE_URL` pointed strictly at an **isolated testing branch**.
+- **Deployment Target:** Same-origin Vercel (`vercel.json` + `api/index.ts`).
 
 ---
 
-## Local Setup Instructions
+## 3. Fresh Checkout Setup in Google Antigravity (Windows PowerShell)
 
-```bash
-# 1. Install dependencies
-npm install
+```powershell
+# 1. Verify required tools
+node -v        # Expect v22.x
+bun -v         # Recommended (matches bun.lock)
 
-# 2. Configure environment variables
-cp .env.example .env
-# Populate DATABASE_URL (or SQL_*), SESSION_SECRET, and QR_ENCRYPTION_KEY
+# 2. Extract TrustMart-V4.zip into a clean folder and enter it
+Expand-Archive -Path .\TrustMart-V4.zip -DestinationPath .\trustmart-v4
+Set-Location .\trustmart-v4
 
-# 3. Apply PostgreSQL migrations
-npm run db:migrate
+# 3. Clean install from lockfile
+bun install --frozen-lockfile
+# Fallback if Bun is unavailable:
+# npm install
 
-# 4. Optional: seed demonstration catalogue & demo accounts (dev only)
-npm run db:seed
+# 4. Create local environment file (gitignored — NEVER commit .env)
+Copy-Item .env.example .env
 
-# 5. Start full-stack dev server (Express + Vite middleware on http://localhost:3000)
-npm run dev
-```
-
-### Demo Credentials (Development Mode Only)
-
-- **Company Portal:** `company@trustmart.demo` / `TrustMart@123`
-- **Customer Portal:** `customer@trustmart.demo` / `TrustMart@123`
-
-Demo autofill buttons and default seeding are disabled in `NODE_ENV=production` unless explicitly opted into via `VITE_ENABLE_DEMO_AUTH=true` / `ALLOW_DEMO_SEED=true`.
-
----
-
-## Environment Variable Requirements
-
-| Variable | Format | Mandatory | Description |
-|---|---|---|---|
-| `DATABASE_URL` | `postgresql://user:pass@host/db?sslmode=require` | Yes (or `SQL_*`) | Neon / external PostgreSQL connection string |
-| `SESSION_SECRET` | `>= 32` chars (`64`-hex recommended) | Yes (prod) | Server secret for session cookie signing |
-| `QR_ENCRYPTION_KEY` | `64`-char hex string (`32` bytes) | Yes (prod) | AES-256-GCM key protecting escrowed unit tokens |
-| `NODE_ENV` | `development` \| `production` | Yes (prod) | Enables strict key checks and production SPA behavior |
-| `PG_POOL_MAX` | Integer (e.g., `5` on Vercel) | Optional | Max pool connections per serverless instance |
-| `VITE_ENABLE_DEMO_AUTH` | `true` \| `false` | Optional | Enables demo autofill buttons in build (`false` in prod) |
-| `ALLOW_DEMO_SEED` | `true` \| `false` | Optional | Allows `npm run db:seed` when `NODE_ENV=production` |
-
-Generate 32-byte (64-hex) secrets safely:
-
-```bash
+# 5. Generate 32-byte (64-hex) secrets for SESSION_SECRET and QR_ENCRYPTION_KEY
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# Paste into .env. If reusing an existing V3 database, preserve the ORIGINAL QR_ENCRYPTION_KEY!
+```
+
+### Populate `.env` with Variable Names Below (Isolated Testing DB First)
+
+| Variable | Classification | Required | Format / Example | Environment |
+|---|---|---|---|---|
+| `DATABASE_URL` | Server Secret | Yes (or `SQL_*`) | `postgresql://user:pass@host/db?sslmode=require` | Server (all) |
+| `TEST_DATABASE_URL` | Server Secret | Yes (for V4 test migration & DB integration test) | Isolated Neon branch URL (different host/db from `DATABASE_URL`) | Local / CI only |
+| `SESSION_SECRET` | Server Secret | Yes (prod) | `64`-char hex string (`>= 32` chars) | Server (all) |
+| `QR_ENCRYPTION_KEY` | Server Secret | Yes (prod) | `64`-char hex string (`32` bytes). **Never change if V3 units exist.** | Server (all) |
+| `FIREBASE_PROJECT_ID` | Server Config | Yes | Firebase project ID string | Server (all) |
+| `VITE_FIREBASE_API_KEY` | Public Client Config | Yes | Firebase web app API key | Client + Build |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Public Client Config | Yes | `<project-id>.firebaseapp.com` | Client + Build |
+| `VITE_FIREBASE_PROJECT_ID` | Public Client Config | Yes | Same Firebase project ID | Client + Build |
+| `VITE_FIREBASE_APP_ID` | Public Client Config | Yes | Firebase web app ID | Client + Build |
+| `SQL_HOST`, `SQL_PORT`, `SQL_DB_NAME`, `SQL_USER`, `SQL_PASSWORD`, `SQL_SSL` | Server Secret (fallback) | Only if `DATABASE_URL` unset | Cloud SQL connection parameters | Server |
+| `FRONTEND_ORIGIN` | Server Config | Optional (strict in prod) | `https://your-app.vercel.app` (no trailing slash, no `*`) | Server (prod / split origin) |
+| `APP_URL` | Server Config | Optional | Platform app URL | Server |
+| `VITE_API_BASE_URL` | Public Client Config | Optional | Leave empty for same-origin `/api` (Vercel & local) | Client + Build |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Server Secret | Optional | Path to service account JSON (not required on Spark/Starter Tier) | Server |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Server Secret | Optional | Raw service account JSON (enables `checkRevoked` & `getUser().disabled`) | Server |
+| `ALLOW_RUNTIME_SCHEMA_DDL` | Server Flag | Optional (`false` default) | Keep unset/false in prod; only `true` on disposable dev DBs | Dev only |
+| `ALLOW_STARTUP_QR_REENCRYPT` | Server Flag | Optional (`false` default) | Keep unset/false unless running a planned key migration | Ops only |
+| `ALLOW_QR_REENCRYPT_ON_READ` | Server Flag | Optional (`false` default) | Keep unset/false unless running a planned key migration | Ops only |
+
+> **Built-in safe defaults (`src/server/config.ts`):** `PORT` (`3000`), `PG_POOL_MAX` (`10` local / `5` serverless), `IDENTITY_SESSION_MINUTES` (`15`), `STAFF_SESSION_IDLE_MINUTES` (`30`), `STAFF_SESSION_ABSOLUTE_HOURS` (`8`), `CUSTOMER_SESSION_DAYS` (`7`). `VITE_ENABLE_DEMO_AUTH` and `ALLOW_DEMO_SEED` are permanently inert.
+
+### Firebase Console Setup (Manual)
+1. Enable **Authentication → Sign-in method → Google** in Firebase Console.
+2. Add `localhost` (and your staging/Vercel domain) under **Authentication → Settings → Authorized domains**.
+3. Copy only the public Web App config (`VITE_FIREBASE_*` + `FIREBASE_PROJECT_ID`). Service account JSON is optional on Firebase Spark/Starter Tier.
+
+---
+
+## 4. Database Migration, First Admin Bootstrap & Running Locally (PowerShell)
+
+```powershell
+# 1. Apply migrations 0000 -> 0001 -> 0002 -> 0003 against isolated TEST_DATABASE_URL
+npm run db:migrate:v4:test
+# Success indicator: "V4 migrations verified: 10/10 new tables present"
+
+# 2. Start full-stack dev server (Express API + Vite SPA on http://localhost:3000)
+npm run dev
+
+# 3. Verify health endpoint (new PowerShell window)
+Invoke-RestMethod -Uri "http://localhost:3000/api/health"
+# Success indicator: status = "ok", service = "TrustMart"
+
+# 4. Sign in ONCE at http://localhost:3000/company/auth with the real Google account
+#    that will become the first COMPANY_ADMIN. Copy its Firebase UID from Firebase Console.
+
+# 5. Bootstrap the first COMPANY_ADMIN (idempotent, audited CLI)
+npm run auth:bootstrap-admin -- --uid=<FIREBASE_UID> --company-id=<COMPANY_UUID> --confirm
+
+# 6. Invite four real staff accounts (CP1, CP2, CP3, CP4) from http://localhost:3000/company/admin
+#    Copy each one-time token (stored as SHA-256 digest only; NOT emailed automatically).
 ```
 
 ---
 
-## Testing Instructions
+## 5. Type-Check, Test, Build & Production Preview Commands
 
-```bash
-# Type-check entire TypeScript codebase
+```powershell
+# Type-check entire codebase
 npm run lint
 
-# Run unit + live PostgreSQL integration tests (17 assertions across Scenarios A-I)
+# Run all unit, policy, custody engine, HTTP security, and isolated DB tests
 npm test
 
-# Build production Vite + PWA bundle
+# Build production SPA + PWA bundle (no source maps emitted)
 npm run build
+
+# Run production server locally against built dist/
+$env:NODE_ENV = "production"
+npm start
 ```
 
-See [`TEST_REPORT.md`](./TEST_REPORT.md) for executed unit, integration, QR PNG byte validation, and browser E2E results.
+### Real Scripts Available in `package.json`
+`dev`, `build`, `start`, `preview`, `clean`, `lint`, `db:push`, `db:generate`, `db:migrate`, `db:seed` (demo seeding disabled), `db:migrate:v4:test`, `auth:bootstrap-admin`, `test`.
 
 ---
 
-## Deployment Instructions
+## 6. Troubleshooting
 
-TrustMart is pre-configured for **GitHub + Vercel (`api/index.ts` + `vercel.json`) + Neon PostgreSQL (`DATABASE_URL`)** on free-tier infrastructure. Follow the step-by-step instructions in [`DEPLOYMENT.md`](./DEPLOYMENT.md).
-
----
-
-## Known Limitations
-
-- **Physical QR Label Duplication:** Verifying a scanned QR proves the digital cryptographic token matches the unit registered and allocated to the customer's order, but cannot independently prevent physical photocopying of a static printed QR sticker onto non-authentic hardware.
-- **Prototype Scope:** Manufacturer profiles are self-registered without external KYB verification, delivery confirmation is buyer-confirmed without paid courier tracking webhooks, and `Pharmaceuticals` catalogue entries are fictional demonstration listings.
-- **HTTPS Requirement for Camera:** Rear-camera QR scanning requires HTTPS (or `localhost`); over plain HTTP LAN IPs, browsers block `getUserMedia()`, and users must use the PNG/JPG upload fallback.
+- **`503 V4_SCHEMA_MIGRATION_REQUIRED` or `V4_CUSTODY_MIGRATION_REQUIRED`:** Run `npm run db:migrate:v4:test` against the isolated testing database (or apply `0002` and `0003` explicitly to staging after backup).
+- **`401 UNAUTHENTICATED` on `/api/auth/me` after reload:** Expected when signed out or when a stale legacy cookie was cleared.
+- **`403 CSRF validation failed`:** Confirm `FRONTEND_ORIGIN` matches the exact browser origin (no trailing slash) when deploying cross-origin.
+- **Rear camera blocked:** Browsers require HTTPS (or `localhost`). Use PNG/JPG upload fallback on plain HTTP LAN IPs.
 
 ---
 
-## Documentation References
+## 7. Security & Architecture Documentation
 
-- [`Brain.md`](./Brain.md) — Complete technical knowledge base, code implementation map, schema, API docs, and faculty presentation guide.
-- [`DEPLOYMENT.md`](./DEPLOYMENT.md) — 15-step beginner guide for GitHub export, Vercel deployment, Neon PostgreSQL, migrations, and Android PWA camera testing.
-- [`TEST_REPORT.md`](./TEST_REPORT.md) — Detailed test results, verification screenshots, and remaining physical-device checks.
+- [`docs/V4_ARCHITECTURE.md`](./docs/V4_ARCHITECTURE.md) — Layers, role/action matrix, custody state diagram, protection boundary, and known limits.
+- [`docs/V4_MIGRATION.md`](./docs/V4_MIGRATION.md) — Backup, forward/rollback SQL, key stability & rotation procedure, and environment provider map.
+- [`docs/V4_TEST_REPORT.md`](./docs/V4_TEST_REPORT.md) — T01–T12 scenario results (pass / skip / blocked) and manual verification steps.
+- [`docs/ANTIGRAVITY_HANDOFF.md`](./docs/ANTIGRAVITY_HANDOFF.md) — Ready-to-paste local Google Antigravity prompt and archive checksum instructions.
+- [`docs/V4_PROGRESS.md`](./docs/V4_PROGRESS.md) — Milestones across Tasks 1, 2, and 3.

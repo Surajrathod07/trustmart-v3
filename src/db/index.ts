@@ -3,12 +3,14 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 import * as schema from './schema.ts';
 
+import { getPgPoolMax } from '../server/config.ts';
+
 declare global {
   var _postgresPool: Pool | undefined;
 }
 
 function buildPoolConfig(): PoolConfig {
-  const maxConnections = Number(process.env.PG_POOL_MAX || (process.env.VERCEL ? 5 : 10));
+  const maxConnections = getPgPoolMax();
   const databaseUrl = process.env.DATABASE_URL?.trim();
 
   if (databaseUrl) {

@@ -1,6 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 
+import { getPgErrorCode, isSchemaMissingError } from '../auth/schemaError.ts';
+
 export class AppError extends Error {
   statusCode: number;
   code?: string;
@@ -35,11 +37,20 @@ export function errorHandler(
     return;
   }
 
-  // Handle PostgreSQL unique violation cleanly
-  const pgErr = err as { code?: string; constraint?: string };
-  if (pgErr?.code === '23505') {
+  // Handle PostgreSQL unique violation cleanly (including Drizzle-wrapped cause)
+  if (getPgErrorCode(err) === '23505') {
     res.status(409).json({
       error: 'A record with this unique identifier already exists.',
+    });
+    return;
+  }
+
+  // Handle unmigrated V4 schema cleanly without exposing SQL queries
+  if (isSchemaMissingError(err)) {
+    res.status(503).json({
+      error:
+        'TrustMart V4 database migration (0002_trustmart_v4_auth_rbac.sql) has not been applied to this database yet.',
+      code: 'V4_SCHEMA_MIGRATION_REQUIRED',
     });
     return;
   }

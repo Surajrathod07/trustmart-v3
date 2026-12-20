@@ -11,8 +11,11 @@ import {
   orderItems,
   verificationLogs,
   pufSeals,
+  unitCustodyState,
 } from '../../db/schema.ts';
-import { AuthRequest, requireAuth, requireCompany } from '../middleware/auth.ts';
+import { AuthRequest, requireAuth, requireCompany, requireAction } from '../middleware/auth.ts';
+import { authorizeAction } from '../auth/policyEngine.ts';
+import { isSchemaMissingError } from '../auth/schemaError.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import {
   createProductSchema,
@@ -42,7 +45,7 @@ const CATEGORY_DEFAULT_IMAGES: Record<string, string> = {
   Apparel: '/src/assets/images/product_apparel_jacket_1796226665449.jpg',
 };
 
-router.get('/dashboard', async (req: AuthRequest, res, next) => {
+router.get('/dashboard', requireAction('company:dashboard:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
 
@@ -186,7 +189,7 @@ router.get('/dashboard', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/products', async (req: AuthRequest, res, next) => {
+router.get('/products', requireAction('company:products:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const listings = await db
@@ -231,7 +234,7 @@ router.get('/products', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.post('/products', async (req: AuthRequest, res, next) => {
+router.post('/products', requireAction('cp1:products:write'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const input = createProductSchema.parse(req.body);
@@ -266,7 +269,7 @@ router.post('/products', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.patch('/products/:id', async (req: AuthRequest, res, next) => {
+router.patch('/products/:id', requireAction('cp1:products:write'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const productId = String(req.params.id);
@@ -308,7 +311,7 @@ router.patch('/products/:id', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.post('/products/:id/units', async (req: AuthRequest, res, next) => {
+router.post('/products/:id/units', requireAction('cp1:units:mint'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const productId = String(req.params.id);
@@ -382,7 +385,7 @@ router.post('/products/:id/units', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/units', async (req: AuthRequest, res, next) => {
+router.get('/units', requireAction('company:units:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const rows = await db
@@ -439,7 +442,7 @@ router.get('/units', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/units/:id/qr', async (req: AuthRequest, res, next) => {
+router.get('/units/:id/qr', requireAction('company:units:qr:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const unitId = String(req.params.id);
@@ -486,7 +489,7 @@ router.get('/units/:id/qr', async (req: AuthRequest, res, next) => {
       );
       token = result.token;
 
-      if (result.usedLegacyKey) {
+      if (result.usedLegacyKey && process.env.ALLOW_QR_REENCRYPT_ON_READ === 'true') {
         const reEncrypted = encryptProductToken(token);
         await db
           .update(productUnits)
@@ -560,7 +563,7 @@ router.get('/units/:id/qr', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.patch('/units/:id/revoke', async (req: AuthRequest, res, next) => {
+router.patch('/units/:id/revoke', requireAction('cp1:units:revoke'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const unitId = String(req.params.id);
@@ -595,7 +598,7 @@ router.patch('/units/:id/revoke', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/orders', async (req: AuthRequest, res, next) => {
+router.get('/orders', requireAction('company:orders:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
 
@@ -719,7 +722,7 @@ router.get('/orders', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/orders/:id/shipping-labels', async (req: AuthRequest, res, next) => {
+router.get('/orders/:id/shipping-labels', requireAction('company:orders:labels:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const orderId = String(req.params.id);
@@ -773,6 +776,40 @@ router.get('/orders/:id/shipping-labels', async (req: AuthRequest, res, next) =>
       throw new AppError('Order not found for this company.', 404);
     }
 
+    // CP4 couriers may only access shipping labels for parcels explicitly assigned to them
+    if (req.authUser!.activeRole === 'CP4') {
+      try {
+        const unitIds = rows.map((r) => r.productUnitId);
+        const custodyRows = await db
+          .select({
+            productUnitId: unitCustodyState.productUnitId,
+            assignedCourierUserId: unitCustodyState.assignedCourierUserId,
+          })
+          .from(unitCustodyState)
+          .where(inArray(unitCustodyState.productUnitId, unitIds));
+        const hasAssigned = custodyRows.some(
+          (c) => c.assignedCourierUserId === req.authUser!.id
+        );
+        if (!hasAssigned) {
+          throw new AppError(
+            'Access denied: delivery couriers can only view labels for assigned parcels.',
+            403,
+            'NOT_ASSIGNED'
+          );
+        }
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        if (isSchemaMissingError(err)) {
+          throw new AppError(
+            'Custody assignment verification is required before CP4 courier label access.',
+            403,
+            'NOT_ASSIGNED'
+          );
+        }
+        throw err;
+      }
+    }
+
     const first = rows[0];
     const labels = [];
     for (const row of rows) {
@@ -785,7 +822,7 @@ router.get('/orders/:id/shipping-labels', async (req: AuthRequest, res, next) =>
           row.verificationHash
         );
         token = decrypted.token;
-        if (decrypted.usedLegacyKey) {
+        if (decrypted.usedLegacyKey && process.env.ALLOW_QR_REENCRYPT_ON_READ === 'true') {
           const reEncrypted = encryptProductToken(token);
           await db
             .update(productUnits)
@@ -848,11 +885,27 @@ router.get('/orders/:id/shipping-labels', async (req: AuthRequest, res, next) =>
   }
 });
 
-router.patch('/orders/:id/status', async (req: AuthRequest, res, next) => {
+router.patch(
+  '/orders/:id/status',
+  requireAction('checkpoint:orders:update_status'),
+  async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const orderId = String(req.params.id);
     const input = updateOrderStatusSchema.parse(req.body);
+
+    const transitionDecision = authorizeAction(
+      req.policySubject,
+      'checkpoint:orders:update_status',
+      { companyId, orderTargetStatus: input.status }
+    );
+    if (!transitionDecision.allowed) {
+      res.status(transitionDecision.statusCode).json({
+        error: transitionDecision.reason,
+        code: transitionDecision.code,
+      });
+      return;
+    }
 
     const updated = await db.transaction(async (tx) => {
       const ownershipRows = await tx
@@ -879,6 +932,32 @@ router.patch('/orders/:id/status', async (req: AuthRequest, res, next) => {
         );
       }
 
+      // Block legacy order advancement if any unit in this order has an active custody discrepancy hold
+      if (input.status === 'SHIPPED') {
+        try {
+          const heldRows = await tx
+            .select({ id: unitCustodyState.id })
+            .from(unitCustodyState)
+            .where(
+              and(
+                eq(unitCustodyState.orderId, orderId),
+                eq(unitCustodyState.holdFlag, 1)
+              )
+            )
+            .limit(1);
+          if (heldRows.length > 0) {
+            throw new AppError(
+              'Cannot advance this order while a bound unit is on DISCREPANCY_HOLD.',
+              409,
+              'UNIT_ON_HOLD'
+            );
+          }
+        } catch (err) {
+          if (err instanceof AppError) throw err;
+          if (!isSchemaMissingError(err)) throw err;
+        }
+      }
+
       const now = new Date();
       const [row] = await tx
         .update(orders)
@@ -899,7 +978,7 @@ router.patch('/orders/:id/status', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/verifications', async (req: AuthRequest, res, next) => {
+router.get('/verifications', requireAction('company:verifications:read'), async (req: AuthRequest, res, next) => {
   try {
     const companyId = req.authUser!.companyProfile!.id;
     const resultFilter = req.query.result ? String(req.query.result) : null;
@@ -935,7 +1014,7 @@ router.get('/verifications', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.patch('/settings', async (req: AuthRequest, res, next) => {
+router.patch('/settings', requireAction('company:settings:update'), async (req: AuthRequest, res, next) => {
   try {
     const userId = req.authUser!.id;
     const companyId = req.authUser!.companyProfile!.id;

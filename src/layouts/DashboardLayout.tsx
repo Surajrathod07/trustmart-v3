@@ -7,6 +7,7 @@ import {
   WifiOff,
   Menu,
   X,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { TrustMartLogo } from '../components/NeumorphicUI';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -25,6 +26,8 @@ export interface NavItem {
 interface DashboardLayoutProps {
   portalTitle: string;
   subtitle: string;
+  roleBadge?: string | null;
+  switchRolePath?: string;
   navItems: NavItem[];
   children: React.ReactNode;
 }
@@ -32,6 +35,8 @@ interface DashboardLayoutProps {
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   portalTitle,
   subtitle,
+  roleBadge,
+  switchRolePath,
   navItems,
   children,
 }) => {
@@ -80,9 +85,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
 
         {!collapsed && (
-          <div className="px-4 py-3.5 border-b border-slate-300/40">
+          <div className="px-4 py-3.5 border-b border-slate-300/40 space-y-1">
             <p className="text-xs font-semibold text-[#059669] tracking-wide">{portalTitle}</p>
-            <p className="text-sm font-semibold text-[#1A202C] truncate mt-0.5">{subtitle}</p>
+            <p className="text-sm font-semibold text-[#1A202C] truncate">{subtitle}</p>
+            {roleBadge && (
+              <p className="text-[11px] font-semibold text-slate-600">{roleBadge}</p>
+            )}
           </div>
         )}
 
@@ -113,6 +121,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               <p className="text-xs font-medium text-[#1A202C] truncate">{user?.name}</p>
               <p className="text-xs text-slate-500 truncate">{user?.email}</p>
             </div>
+          )}
+          {switchRolePath && (
+            <button
+              type="button"
+              onClick={() => navigate(switchRolePath)}
+              className={`w-full neu-btn rounded-xl py-2 px-3 text-xs font-semibold text-slate-700 hover:text-[#059669] flex items-center ${
+                collapsed ? 'justify-center' : 'gap-2.5'
+              } cursor-pointer`}
+              aria-label="Switch checkpoint or role"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+              {!collapsed && <span>Switch Role</span>}
+            </button>
           )}
           <button
             type="button"

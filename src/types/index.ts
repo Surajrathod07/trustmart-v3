@@ -1,4 +1,8 @@
+import type { PortalKind, V4Role, UserStatus, ApplicationStatus } from '../shared/authRoles';
+
 export type UserRole = 'COMPANY' | 'CUSTOMER';
+
+export type { PortalKind, V4Role, UserStatus, ApplicationStatus };
 
 export interface CompanyProfile {
   id: string;
@@ -6,11 +10,44 @@ export interface CompanyProfile {
   companyDescription: string;
 }
 
+export interface AuthScope {
+  membershipId: string;
+  companyId: string;
+  companyName: string;
+  companyDescription: string;
+  role: V4Role;
+  facilityId: string | null;
+  facilityCode: string | null;
+  facilityName: string | null;
+  version: number;
+}
+
+export interface PendingCompanyApplication {
+  id: string;
+  companyName: string;
+  companyDescription: string;
+  requestedCheckpoint: V4Role;
+  status: ApplicationStatus;
+  createdAt: string;
+  reviewNote?: string | null;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  emailVerified?: boolean;
+  status?: UserStatus;
   role: UserRole;
+  portal: PortalKind;
+  isIdentityOnly: boolean;
+  activeRole: V4Role | null;
+  activeCompanyId: string | null;
+  activeFacilityId: string | null;
+  activeFacilityCode: string | null;
+  activeFacilityName: string | null;
+  membershipId: string | null;
+  membershipVersion: number | null;
   companyProfile: CompanyProfile | null;
 }
 

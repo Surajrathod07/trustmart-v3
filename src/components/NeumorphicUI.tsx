@@ -191,3 +191,56 @@ export const EmptyState: React.FC<{
     {action && <div className="mt-5">{action}</div>}
   </div>
 );
+
+export const NeuCard: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
+  className = '',
+  children,
+  ...props
+}) => (
+  <div className={`neu-card rounded-2xl ${className}`} {...props}>
+    {children}
+  </div>
+);
+
+export interface NeuButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: 'default' | 'primary';
+}
+
+export const NeuButton: React.FC<NeuButtonProps> = ({
+  variant = 'default',
+  className = '',
+  children,
+  ...props
+}) => (
+  <button
+    className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+      variant === 'primary'
+        ? 'bg-[#059669] text-white shadow-sm hover:bg-[#047857]'
+        : 'neu-btn text-[#1A202C]'
+    } ${className}`}
+    {...props}
+  >
+    {children}
+  </button>
+);
+
+export const NeuInput: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({
+  className = '',
+  ...props
+}) => (
+  <input
+    className={`w-full neu-input rounded-xl px-3.5 py-2.5 text-sm text-[#1A202C] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 ${className}`}
+    {...props}
+  />
+);
+
+export const NeuTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = ({
+  className = '',
+  ...props
+}) => (
+  <textarea
+    className={`w-full neu-input rounded-xl px-3.5 py-2.5 text-sm text-[#1A202C] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 ${className}`}
+    {...props}
+  />
+);
+

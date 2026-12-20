@@ -38,7 +38,15 @@ async function runIdempotentV3SchemaCheck(): Promise<void> {
     return;
   }
 
-  // Non-destructive, additive-only V3 Optical PUF migration for connected Postgres / Neon instances
+  // Never execute implicit DDL writes during normal request handling unless explicitly opted in.
+  if (process.env.ALLOW_RUNTIME_SCHEMA_DDL !== 'true') {
+    console.warn(
+      '[TrustMart Schema] Missing V3 PUF schema columns. Run drizzle migrations explicitly or set ALLOW_RUNTIME_SCHEMA_DDL=true for disposable dev databases.'
+    );
+    return;
+  }
+
+  // Non-destructive, additive-only V3 Optical PUF migration for opted-in dev Postgres / Neon instances
   await pool.query(`
     DO $$ BEGIN
       CREATE TYPE "public"."puf_enrollment_status" AS ENUM('PENDING', 'ENROLLED', 'REVOKED');

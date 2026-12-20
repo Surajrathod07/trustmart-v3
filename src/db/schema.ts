@@ -12,6 +12,74 @@ import {
 import { relations } from 'drizzle-orm';
 
 export const userRoleEnum = pgEnum('user_role', ['COMPANY', 'CUSTOMER']);
+export const v4RoleEnum = pgEnum('v4_role', [
+  'CP1',
+  'CP2',
+  'CP3',
+  'CP4',
+  'COMPANY_ADMIN',
+  'CUSTOMER',
+]);
+export const userStatusEnum = pgEnum('user_status', ['ACTIVE', 'SUSPENDED', 'DISABLED']);
+export const membershipStatusEnum = pgEnum('membership_status', [
+  'PENDING',
+  'ACTIVE',
+  'SUSPENDED',
+  'REVOKED',
+]);
+export const invitationStatusEnum = pgEnum('invitation_status', [
+  'PENDING',
+  'ACCEPTED',
+  'REVOKED',
+  'EXPIRED',
+]);
+export const applicationStatusEnum = pgEnum('application_status', [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+]);
+export const legacyLinkStatusEnum = pgEnum('legacy_link_status', [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+]);
+export const custodyStageEnum = pgEnum('custody_stage', [
+  'AT_FACTORY',
+  'IN_TRANSIT_TO_INVENTORY',
+  'AT_INVENTORY',
+  'DISCREPANCY_HOLD',
+  'IN_TRANSIT_TO_DISPATCH',
+  'AT_DISPATCH_HUB',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED_TO_CUSTOMER',
+]);
+export const custodyEventTypeEnum = pgEnum('custody_event_type', [
+  'FACTORY_BOUND',
+  'FACTORY_RELEASED',
+  'INVENTORY_RECEIVED',
+  'INVENTORY_HELD',
+  'INVENTORY_RELEASED',
+  'DISPATCH_RECEIVED',
+  'COURIER_ASSIGNED',
+  'DISPATCH_RELEASED',
+  'DELIVERY_PICKED_UP',
+  'DELIVERY_HANDOVER_VERIFIED',
+  'DISCREPANCY_FLAGGED',
+  'DISCREPANCY_RESOLVED',
+]);
+export const sealCheckStatusEnum = pgEnum('seal_check_status', [
+  'NOT_CHECKED',
+  'PASSED',
+  'MISMATCH',
+  'QUALITY_INSUFFICIENT',
+  'TAMPERED',
+]);
+export const discrepancyStatusEnum = pgEnum('discrepancy_status', [
+  'OPEN',
+  'UNDER_REVIEW',
+  'RESOLVED_CLEARED',
+  'RESOLVED_QUARANTINED',
+]);
 export const unitStatusEnum = pgEnum('unit_status', [
   'AVAILABLE',
   'ASSIGNED',
@@ -72,7 +140,12 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash'),
     firebaseUid: text('firebase_uid'),
+    firebaseProjectId: text('firebase_project_id'),
     role: userRoleEnum('role').notNull(),
+    status: userStatusEnum('status').default('ACTIVE').notNull(),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    legacyDemo: integer('legacy_demo').default(0).notNull(),
+    lastGoogleAuthAt: timestamp('last_google_auth_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -232,12 +305,335 @@ export const sessions = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    portal: varchar('portal', { length: 16 }).default('CUSTOMER').notNull(),
+    activeRole: v4RoleEnum('active_role'),
+    activeCompanyId: uuid('active_company_id').references(() => companyProfiles.id, {
+      onDelete: 'set null',
+    }),
+    activeFacilityId: uuid('active_facility_id'),
+    membershipId: uuid('membership_id'),
+    membershipVersion: integer('membership_version'),
+    isIdentityOnly: integer('is_identity_only').default(0).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokedReason: text('revoked_reason'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex('sessions_token_hash_unique').on(table.tokenHash),
     index('sessions_user_idx').on(table.userId),
+    index('sessions_active_lookup_idx').on(table.userId, table.revokedAt, table.expiresAt),
+    index('sessions_membership_idx').on(table.membershipId),
+  ]
+);
+
+export const userIdentities = pgTable(
+  'user_identities',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    firebaseProjectId: text('firebase_project_id').notNull(),
+    firebaseUid: text('firebase_uid').notNull(),
+    provider: varchar('provider', { length: 64 }).default('google.com').notNull(),
+    email: text('email').notNull(),
+    emailVerified: integer('email_verified').default(0).notNull(),
+    lastAuthTime: timestamp('last_auth_time', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('user_identities_project_uid_unique').on(
+      table.firebaseProjectId,
+      table.firebaseUid
+    ),
+    index('user_identities_user_idx').on(table.userId),
+    index('user_identities_email_idx').on(table.email),
+  ]
+);
+
+export const facilities = pgTable(
+  'facilities',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    code: varchar('code', { length: 32 }).notNull(),
+    name: text('name').notNull(),
+    checkpointType: v4RoleEnum('checkpoint_type').notNull(),
+    address: text('address').default('').notNull(),
+    status: membershipStatusEnum('status').default('ACTIVE').notNull(),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('facilities_company_code_unique').on(table.companyId, table.code),
+    index('facilities_company_idx').on(table.companyId),
+  ]
+);
+
+export const companyMemberships = pgTable(
+  'company_memberships',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    role: v4RoleEnum('role').notNull(),
+    facilityId: uuid('facility_id').references(() => facilities.id, {
+      onDelete: 'set null',
+    }),
+    status: membershipStatusEnum('status').default('PENDING').notNull(),
+    version: integer('version').default(1).notNull(),
+    approvedByUserId: uuid('approved_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    suspendedReason: text('suspended_reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('company_memberships_user_idx').on(table.userId),
+    index('company_memberships_company_role_idx').on(table.companyId, table.role, table.status),
+  ]
+);
+
+export const companyApplications = pgTable(
+  'company_applications',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    applicantUserId: uuid('applicant_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    companyName: text('company_name').notNull(),
+    companyDescription: text('company_description').default('').notNull(),
+    requestedCheckpoint: v4RoleEnum('requested_checkpoint').default('CP1').notNull(),
+    status: applicationStatusEnum('status').default('PENDING').notNull(),
+    reviewNote: text('review_note'),
+    reviewedByUserId: uuid('reviewed_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    linkedCompanyId: uuid('linked_company_id').references(() => companyProfiles.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('company_applications_applicant_idx').on(table.applicantUserId),
+    index('company_applications_status_idx').on(table.status),
+  ]
+);
+
+export const companyInvitations = pgTable(
+  'company_invitations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    invitedEmail: text('invited_email').notNull(),
+    role: v4RoleEnum('role').notNull(),
+    facilityId: uuid('facility_id').references(() => facilities.id, {
+      onDelete: 'set null',
+    }),
+    tokenDigest: varchar('token_digest', { length: 64 }).notNull(),
+    status: invitationStatusEnum('status').default('PENDING').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdByUserId: uuid('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    acceptedByUserId: uuid('accepted_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    acceptedByFirebaseUid: text('accepted_by_firebase_uid'),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    revokedByUserId: uuid('revoked_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('company_invitations_token_digest_unique').on(table.tokenDigest),
+    index('company_invitations_company_idx').on(table.companyId, table.status),
+    index('company_invitations_email_idx').on(table.invitedEmail, table.status),
+  ]
+);
+
+export const accessAuditEvents = pgTable(
+  'access_audit_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    companyId: uuid('company_id').references(() => companyProfiles.id, { onDelete: 'set null' }),
+    targetUserId: uuid('target_user_id').references(() => users.id, { onDelete: 'set null' }),
+    action: varchar('action', { length: 96 }).notNull(),
+    outcome: varchar('outcome', { length: 24 }).notNull(),
+    role: v4RoleEnum('role'),
+    facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'set null' }),
+    metadataJson: text('metadata_json').default('{}').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('access_audit_company_idx').on(table.companyId, table.createdAt),
+    index('access_audit_actor_idx').on(table.actorUserId, table.createdAt),
+    index('access_audit_action_idx').on(table.action),
+  ]
+);
+
+export const legacyOwnershipLinks = pgTable(
+  'legacy_ownership_links',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    legacyCompanyId: uuid('legacy_company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    targetUserId: uuid('target_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    requestedByUserId: uuid('requested_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    reviewedByUserId: uuid('reviewed_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    status: legacyLinkStatusEnum('status').default('PENDING').notNull(),
+    justification: text('justification').default('').notNull(),
+    reviewNote: text('review_note'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('legacy_ownership_links_company_idx').on(table.legacyCompanyId, table.status),
+    index('legacy_ownership_links_target_idx').on(table.targetUserId),
+  ]
+);
+
+export const unitCustodyState = pgTable(
+  'unit_custody_state',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    productUnitId: uuid('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id, { onDelete: 'cascade' }),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    orderItemId: uuid('order_item_id').references(() => orderItems.id, { onDelete: 'set null' }),
+    stage: custodyStageEnum('stage').default('AT_FACTORY').notNull(),
+    currentFacilityId: uuid('current_facility_id').references(() => facilities.id, {
+      onDelete: 'set null',
+    }),
+    assignedCourierUserId: uuid('assigned_courier_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    lastSealCheckStatus: sealCheckStatusEnum('last_seal_check_status')
+      .default('NOT_CHECKED')
+      .notNull(),
+    lastEventId: uuid('last_event_id'),
+    lastEventHash: varchar('last_event_hash', { length: 64 }),
+    holdFlag: integer('hold_flag').default(0).notNull(),
+    version: integer('version').default(1).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('unit_custody_state_unit_unique').on(table.productUnitId),
+    index('unit_custody_state_company_stage_idx').on(table.companyId, table.stage),
+    index('unit_custody_state_courier_idx').on(table.assignedCourierUserId),
+    index('unit_custody_state_order_idx').on(table.orderId),
+  ]
+);
+
+export const custodyHandoverEvents = pgTable(
+  'custody_handover_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    productUnitId: uuid('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    orderItemId: uuid('order_item_id').references(() => orderItems.id, { onDelete: 'set null' }),
+    eventType: custodyEventTypeEnum('event_type').notNull(),
+    fromStage: custodyStageEnum('from_stage'),
+    toStage: custodyStageEnum('to_stage').notNull(),
+    actorUserId: uuid('actor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    actorRole: v4RoleEnum('actor_role').notNull(),
+    fromFacilityId: uuid('from_facility_id').references(() => facilities.id, {
+      onDelete: 'set null',
+    }),
+    toFacilityId: uuid('to_facility_id').references(() => facilities.id, {
+      onDelete: 'set null',
+    }),
+    assignedCourierUserId: uuid('assigned_courier_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    qrCheckPassed: integer('qr_check_passed').default(0).notNull(),
+    sealCheckStatus: sealCheckStatusEnum('seal_check_status').default('NOT_CHECKED').notNull(),
+    sealScore: integer('seal_score'),
+    notes: text('notes').default('').notNull(),
+    prevEventHash: varchar('prev_event_hash', { length: 64 }).notNull(),
+    eventHash: varchar('event_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('custody_handover_events_hash_unique').on(table.eventHash),
+    index('custody_handover_events_unit_idx').on(table.productUnitId, table.createdAt),
+    index('custody_handover_events_company_idx').on(table.companyId, table.createdAt),
+    index('custody_handover_events_order_idx').on(table.orderId),
+  ]
+);
+
+export const custodyDiscrepancies = pgTable(
+  'custody_discrepancies',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companyProfiles.id, { onDelete: 'cascade' }),
+    productUnitId: uuid('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    triggerEventId: uuid('trigger_event_id').references(() => custodyHandoverEvents.id, {
+      onDelete: 'set null',
+    }),
+    reportedByUserId: uuid('reported_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    reportedByRole: v4RoleEnum('reported_by_role').notNull(),
+    severity: varchar('severity', { length: 16 }).default('HIGH').notNull(),
+    reason: text('reason').notNull(),
+    status: discrepancyStatusEnum('status').default('OPEN').notNull(),
+    resolvedByUserId: uuid('resolved_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    resolutionNote: text('resolution_note'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('custody_discrepancies_company_status_idx').on(table.companyId, table.status),
+    index('custody_discrepancies_unit_idx').on(table.productUnitId),
   ]
 );
 

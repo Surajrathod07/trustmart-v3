@@ -1,5 +1,11 @@
 import { initializeApp, getApps, type FirebaseOptions } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  inMemoryPersistence,
+  type Auth,
+} from 'firebase/auth';
 
 const configModules = import.meta.glob<{ default: FirebaseOptions }>(
   '../../firebase-applet-config.json',
@@ -38,4 +44,40 @@ const app = firebaseConfig
 
 export const isFirebaseClientConfigured = app !== null;
 export const auth: Auth | null = app ? getAuth(app) : null;
-export const googleAuthProvider: GoogleAuthProvider | null = app ? new GoogleAuthProvider() : null;
+
+if (auth) {
+  // Never store long-lived auth tokens in localStorage; server manages HttpOnly DB session cookies.
+  void setPersistence(auth, inMemoryPersistence).catch(() => undefined);
+}
+
+export const googleAuthProvider: GoogleAuthProvider | null = app
+  ? (() => {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      return provider;
+    })()
+  : null;
+
+export function formatFirebaseAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+      return 'Google Sign-In was cancelled before completion.';
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked by your browser. Please allow popups for TrustMart and try again.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open. Please complete or close it first.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Google Sign-In. Check your connection and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Authentication settings.';
+    case 'auth/web-storage-unsupported':
+      return 'Browser cookies or storage are blocked. Enable cookies for TrustMart to sign in.';
+    case 'auth/user-disabled':
+      return 'This Google account has been disabled.';
+    default:
+      return err instanceof Error && err.message
+        ? err.message
+        : 'Unable to complete Google Sign-In. Please try again.';
+  }
+}

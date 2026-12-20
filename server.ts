@@ -114,7 +114,9 @@ async function startServer() {
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`TrustMart server running on http://0.0.0.0:${port}`);
-    void migrateLegacyUnitTokens();
+    if (process.env.ALLOW_STARTUP_QR_REENCRYPT === 'true') {
+      void migrateLegacyUnitTokens();
+    }
   });
 }
 

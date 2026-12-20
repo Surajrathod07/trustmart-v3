@@ -15,6 +15,20 @@
       "when": 1797568972203,
       "tag": "0001_trustmart_v3_puf",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0002_trustmart_v4_auth_rbac",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797900000000,
+      "tag": "0003_trustmart_v4_custody",
+      "breakpoints": true
     }
   ]
 }

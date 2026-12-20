@@ -10,8 +10,10 @@ import {
   verificationLogs,
   pufSeals,
   pufVerificationResults,
+  unitCustodyState,
 } from '../../db/schema.ts';
-import { AuthRequest, requireAuth, requireCustomer } from '../middleware/auth.ts';
+import { AuthRequest, requireAuth, requireCustomer, requireAction } from '../middleware/auth.ts';
+import { isSchemaMissingError } from '../auth/schemaError.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import { placeOrderSchema, verifyProductSchema } from '../validators/schemas.ts';
 import {
@@ -147,7 +149,7 @@ publicProductRouter.get('/:id', async (req, res, next) => {
 // Authenticated customer-only routes
 router.use(requireAuth, requireCustomer);
 
-router.get('/dashboard', async (req: AuthRequest, res, next) => {
+router.get('/dashboard', requireAction('customer:dashboard:read'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const customerOrders = await db
@@ -202,7 +204,7 @@ router.get('/dashboard', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.post('/orders', async (req: AuthRequest, res, next) => {
+router.post('/orders', requireAction('customer:orders:create'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const parsed = placeOrderSchema.parse(req.body);
@@ -371,7 +373,7 @@ router.post('/orders', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/orders', async (req: AuthRequest, res, next) => {
+router.get('/orders', requireAction('customer:orders:read'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const customerOrders = await db
@@ -453,7 +455,7 @@ router.get('/orders', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/orders/:id', async (req: AuthRequest, res, next) => {
+router.get('/orders/:id', requireAction('customer:orders:read'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const orderId = String(req.params.id);
@@ -538,7 +540,7 @@ router.get('/orders/:id', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.post('/orders/:id/confirm-delivery', async (req: AuthRequest, res, next) => {
+router.post('/orders/:id/confirm-delivery', requireAction('customer:orders:confirm_delivery'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const orderId = String(req.params.id);
@@ -564,6 +566,29 @@ router.post('/orders/:id/confirm-delivery', async (req: AuthRequest, res, next) 
       );
     }
 
+    try {
+      const heldRows = await db
+        .select({ id: unitCustodyState.id })
+        .from(unitCustodyState)
+        .where(
+          and(
+            eq(unitCustodyState.orderId, orderId),
+            eq(unitCustodyState.holdFlag, 1)
+          )
+        )
+        .limit(1);
+      if (heldRows.length > 0) {
+        throw new AppError(
+          'This order has a unit on custody discrepancy hold and cannot be marked delivered until resolved.',
+          409,
+          'UNIT_ON_HOLD'
+        );
+      }
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      if (!isSchemaMissingError(err)) throw err;
+    }
+
     const now = new Date();
     const [updated] = await db
       .update(orders)
@@ -577,7 +602,7 @@ router.post('/orders/:id/confirm-delivery', async (req: AuthRequest, res, next) 
   }
 });
 
-router.post('/verify', async (req: AuthRequest, res, next) => {
+router.post('/verify', requireAction('customer:verify:qr'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const input = verifyProductSchema.parse(req.body);
@@ -1011,7 +1036,7 @@ router.post('/verify', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/verifications', async (req: AuthRequest, res, next) => {
+router.get('/verifications', requireAction('customer:verifications:read'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const rows = await db
@@ -1067,7 +1092,7 @@ router.get('/verifications', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/verifications/:id/report', async (req: AuthRequest, res, next) => {
+router.get('/verifications/:id/report', requireAction('customer:verifications:read'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const logId = String(req.params.id);

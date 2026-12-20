@@ -14,7 +14,7 @@ import {
   pufVerificationResults,
   pufVerificationSessions,
 } from '../../db/schema.ts';
-import { AuthRequest, requireAuth, requireCustomer } from '../middleware/auth.ts';
+import { AuthRequest, requireAuth, requireCustomer, requireAction } from '../middleware/auth.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import {
   pufChallengeStartSchema,
@@ -60,7 +60,7 @@ function selectRandomChallengePoses(): PufPoseId[] {
   return pool.slice(0, CHALLENGE_POSES_COUNT);
 }
 
-router.post('/challenge/start', async (req: AuthRequest, res, next) => {
+router.post('/challenge/start', requireAction('customer:verify:puf'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const input = pufChallengeStartSchema.parse(req.body);
@@ -170,7 +170,7 @@ router.post('/challenge/start', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.post('/challenge/submit', async (req: AuthRequest, res, next) => {
+router.post('/challenge/submit', requireAction('customer:verify:puf'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const input = pufChallengeSubmitSchema.parse(req.body);
@@ -620,7 +620,7 @@ router.post('/challenge/submit', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/results', async (req: AuthRequest, res, next) => {
+router.get('/results', requireAction('customer:verifications:read'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const rows = await db
@@ -668,7 +668,7 @@ router.get('/results', async (req: AuthRequest, res, next) => {
   }
 });
 
-router.get('/results/:id/report', async (req: AuthRequest, res, next) => {
+router.get('/results/:id/report', requireAction('customer:verifications:read'), async (req: AuthRequest, res, next) => {
   try {
     const customerId = req.authUser!.id;
     const id = String(req.params.id);

@@ -1,235 +1,129 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserCheck, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { TrustMartLogo } from '../../components/NeumorphicUI';
-import { isFirebaseClientConfigured } from '../../lib/firebase';
+import { NeuCard, TrustMartLogo } from '../../components/NeumorphicUI';
+
+const GoogleIcon: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.5 12.27c0-.82-.07-1.61-.21-2.37H12v4.49h6.45c-.28 1.5-1.12 2.77-2.38 3.62v3.01h3.85c2.25-2.07 3.58-5.12 3.58-8.75z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.85-3.01c-1.07.72-2.44 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.27v3.11A12 12 0 0012 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.25 14.26A7.21 7.21 0 014.87 12c0-.79.14-1.56.38-2.26V6.63H1.27A12 12 0 000 12c0 1.94.46 3.77 1.27 5.37l3.98-3.11z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 001.27 6.63l3.98 3.11c.95-2.85 3.61-4.97 6.75-4.97z"
+    />
+  </svg>
+);
 
 export const CustomerAuthPage: React.FC = () => {
-  const { user, login, registerCustomer, signInWithGoogle } = useAuth();
+  const { isGoogleConfigured, signInWithGoogle } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (user?.role === 'CUSTOMER') {
-      navigate('/customer', { replace: true });
-    }
-  }, [user, navigate]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setSubmitting(true);
-    try {
-      if (mode === 'login') {
-        await login(email, password, 'CUSTOMER');
-        showToast('Signed in to Customer Portal.', 'success');
-      } else {
-        await registerCustomer({ name, email, password });
-        showToast('Customer account created.', 'success');
-      }
-      navigate('/customer');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Authentication failed.';
-      setError(msg);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleGoogleAuth = async () => {
-    setError('');
-    setSubmitting(true);
+  const handleGoogleSignIn = async () => {
+    setErrorMsg(null);
+    setBusy(true);
     try {
       await signInWithGoogle('CUSTOMER');
-      showToast('Signed in with Google.', 'success');
+      showToast('Signed in with Google successfully.', 'success');
       navigate('/customer');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setErrorMsg(err instanceof Error ? err.message : 'Google Sign-In failed.');
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
-  };
-
-  const fillDemo = () => {
-    setMode('login');
-    setEmail('customer@trustmart.demo');
-    setPassword('TrustMart@123');
-    setError('');
   };
 
   return (
-    <div className="min-h-screen bg-[#EAECEF] flex flex-col justify-between p-4 md:p-8">
-      <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
-        <Link
-          to="/"
-          className="neu-btn rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 inline-flex items-center gap-2"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to TrustMart</span>
-        </Link>
-        <Link to="/company/auth" className="text-xs font-semibold text-[#059669] hover:underline">
-          Switch to Company Portal
-        </Link>
-      </div>
-
-      <div className="max-w-md w-full mx-auto my-8 neu-card rounded-3xl p-6 md:p-8">
-        <div className="flex items-center justify-between mb-6">
-          <TrustMartLogo />
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#059669]">
-            <UserCheck className="w-4 h-4" />
-            Customer Portal
-          </span>
+    <div className="min-h-screen bg-[#EAECEF] flex flex-col justify-center px-4 py-10">
+      <div className="max-w-md w-full mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-[#1A202C] transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to TrustMart
+          </Link>
+          <TrustMartLogo compact />
         </div>
 
-        <h1 className="font-display text-2xl font-bold text-[#1A202C]">
-          {mode === 'login' ? 'Customer Sign In' : 'Create Customer Account'}
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Order registered products, confirm delivery, and scan QR seals to verify authenticity.
-        </p>
-
-        <div className="mt-6 grid grid-cols-2 gap-1.5 p-1.5 neu-inset rounded-xl">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setError('');
-            }}
-            className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              mode === 'login' ? 'neu-card-sm text-[#1A202C]' : 'text-slate-600'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register');
-              setError('');
-            }}
-            className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              mode === 'register' ? 'neu-card-sm text-[#1A202C]' : 'text-slate-600'
-            }`}
-          >
-            Create Account
-          </button>
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-[#DC2626]"
-          >
-            {error}
+        <NeuCard className="p-6 md:p-8 space-y-6">
+          <div className="space-y-2 text-center">
+            <div className="w-12 h-12 mx-auto rounded-2xl neu-inset flex items-center justify-center text-[#059669]">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#059669]">
+              Customer Verification Portal
+            </p>
+            <h1 className="font-display text-2xl font-bold text-[#1A202C]">
+              Sign in with Google
+            </h1>
+            <p className="text-sm text-slate-600">
+              Access your orders, confirm deliveries, and verify cryptographic QR tags and optical PUF seals.
+            </p>
           </div>
-        )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          {mode === 'register' && (
-            <div>
-              <label htmlFor="customer-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Full Name
-              </label>
-              <input
-                id="customer-name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Priya Nair"
-                className="w-full neu-input rounded-xl px-3.5 py-2.5 text-sm"
-              />
+          {!isGoogleConfigured && (
+            <div
+              role="alert"
+              className="rounded-xl p-4 bg-amber-50 border border-amber-200 text-amber-900 text-xs flex gap-2.5"
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+              <div>
+                <p className="font-semibold">Google Sign-In is not configured</p>
+                <p className="mt-0.5">
+                  Add <code className="font-mono">VITE_FIREBASE_API_KEY</code> and{' '}
+                  <code className="font-mono">VITE_FIREBASE_PROJECT_ID</code> to enable authentication.
+                </p>
+              </div>
             </div>
           )}
 
-          <div>
-            <label htmlFor="customer-email" className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Email Address
-            </label>
-            <input
-              id="customer-email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full neu-input rounded-xl px-3.5 py-2.5 text-sm"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="customer-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Password
-            </label>
-            <input
-              id="customer-password"
-              type="password"
-              required
-              minLength={8}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              className="w-full neu-input rounded-xl px-3.5 py-2.5 text-sm"
-            />
-          </div>
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl p-3.5 bg-red-50 border border-red-200 text-[#DC2626] text-sm"
+            >
+              {errorMsg}
+            </div>
+          )}
 
           <button
-            type="submit"
-            disabled={submitting}
-            className="w-full neu-btn-primary rounded-xl py-3 text-sm font-semibold disabled:opacity-60 cursor-pointer"
+            type="button"
+            disabled={busy || !isGoogleConfigured}
+            onClick={handleGoogleSignIn}
+            className="w-full py-3.5 px-5 rounded-xl bg-white border border-slate-200 shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-3 text-sm font-semibold text-[#1A202C] cursor-pointer"
           >
-            {submitting
-              ? 'Authenticating...'
-              : mode === 'login'
-              ? 'Sign In to Customer Dashboard'
-              : 'Create Customer Account'}
+            <GoogleIcon />
+            <span>{busy ? 'Signing in...' : 'Continue with Google'}</span>
           </button>
-        </form>
 
-        <div className="mt-4 space-y-2.5">
-          {isFirebaseClientConfigured && (
-            <button
-              type="button"
-              onClick={handleGoogleAuth}
-              disabled={submitting}
-              className="w-full neu-btn rounded-xl py-2.5 text-xs font-semibold text-[#1A202C] cursor-pointer"
-            >
-              Continue with Google
-            </button>
-          )}
+          <p className="text-xs text-slate-500 text-center">
+            TrustMart uses verified Google accounts only. Your orders and verification reports remain strictly private to your account.
+          </p>
+        </NeuCard>
 
-          {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_AUTH === 'true') && (
-            <button
-              type="button"
-              onClick={fillDemo}
-              className="w-full text-center text-xs font-medium text-[#059669] hover:underline py-1 cursor-pointer"
-            >
-              Use Demo Customer Credentials (customer@trustmart.demo)
-            </button>
-          )}
-        </div>
-
-        <div className="mt-5 pt-4 border-t border-slate-300/50 flex items-start gap-2 text-[11px] text-slate-500">
-          <ShieldCheck className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
-          <span>
-            Verification hashes are bound automatically to your orders; raw cryptographic tokens are
-            never revealed before physical delivery.
-          </span>
-        </div>
+        <p className="text-center text-xs text-slate-500">
+          Company staff or checkpoint operator?{' '}
+          <Link to="/company/auth" className="font-semibold text-[#059669] hover:underline">
+            Go to Company Sign-In
+          </Link>
+        </p>
       </div>
-
-      <p className="text-center text-xs text-slate-500">TrustMart Customer Verification Portal</p>
     </div>
   );
 };
